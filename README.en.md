@@ -7,13 +7,13 @@
   <a href="https://www.linkedin.com/in/lucas-hochmann-rosa">
     <img src="https://img.shields.io/badge/LinkedIn-Lucas_Hochmann_Rosa-0A66C2?style=for-the-badge&logo=linkedin">
   </a>
-  <a href="#-technologies">
+  <a href="#-tech-stack">
     <img src="https://img.shields.io/badge/TypeScript-7-3178C6?style=for-the-badge&logo=typescript&logoColor=white">
   </a>
-  <a href="#-technologies">
+  <a href="#-tech-stack">
     <img src="https://img.shields.io/badge/Three.js-0.187-000000?style=for-the-badge&logo=threedotjs&logoColor=white">
   </a>
-  <a href="#-technologies">
+  <a href="#-tech-stack">
     <img src="https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white">
   </a>
   <a href="LICENSE">
@@ -23,7 +23,7 @@
 
 <p align="center"><a href="README.md">🇧🇷 Português</a> · 🇺🇸 English</p>
 
-> Design, program and play FTC — right in the browser. Built in partnership with **[WestSharksFTC #24823](https://www.westsharksftc.com/)**.
+> Design, program and play FTC - right in the browser. Built in partnership with **[WestSharksFTC #24823](https://www.westsharksftc.com/)**.
 
 ---
 
@@ -57,7 +57,7 @@ The source of truth for the rules is the official *BIOBUZZ Competition Manual*, 
 
 ---
 
-## ✨ Main Features
+## ✨ Key Features
 
 - **3D field with the manual's measurements:** 36 TILES, LOADING ZONES, GARDENS, the structure with two bistable HIVEs (±30°) and 4 FLOWERS; 40 POLLEN and 16 perforated NECTAR in the official starting layout (§10.3.1), with real physics.
 - **Full match:** 30 s AUTO, 8 s transition and 2:00 TELEOP, with the official clock and buzzers.
@@ -91,15 +91,15 @@ The source of truth for the rules is the official *BIOBUZZ Competition Manual*, 
 
 - [Architecture](#️-architecture)
 - [Module Map](#️-module-map)
-- [Technologies](#-technologies)
+- [Tech Stack](#-tech-stack)
 - [Match flow](#-match-flow)
-- [Project construction rules](#-project-construction-rules)
+- [Project Ground Rules](#-project-ground-rules)
 - [Requirements](#️-requirements)
 - [Installation](#-installation)
-- [Environment Configuration](#-environment-configuration)
-- [Running](#️-running)
+- [Environment Variables](#-environment-variables)
+- [Usage](#️-usage)
 - [Deploy and offline use](#-deploy-and-offline-use)
-- [Notices](#️-notices)
+- [Disclaimer](#️-disclaimer)
 - [Author](#‍-author)
 - [License](#-license)
 
@@ -160,7 +160,7 @@ The scoring engine does not depend on 3D: it takes a "snapshot" of the match and
 
 ---
 
-## 🧰 Technologies
+## 🧰 Tech Stack
 
 **Language:** TypeScript 7, with strong typing for the rules.
 
@@ -203,19 +203,19 @@ On the **Play** screen the team picks its number, event, robot, AUTO program (sa
 | FLOWER mechanism: place (practice robot) or removal servo (REV DUO, AndyMark) | G | RB |
 | Launcher speed / angle | ↑ ↓ / ← → | D-pad |
 | HUMAN PLAYER: introduce NECTAR | N | Y |
-| Camera · drive mode · restart · pause | C · O · R · Esc | Back · — · — · Start |
-| Scoreboard: broadcast → large timer → driver → hidden | V | — |
+| Camera · drive mode · restart · pause | C · O · R · Esc | Back · - · - · Start |
+| Scoreboard: broadcast → large timer → driver → hidden | V | - |
 | "Follow robot" camera: orbit / tilt / zoom | drag the mouse / wheel / double click resets | right stick ↕ tilts; R3 + ↔ orbits |
 
 **Second player controls:** ↑/↓ or I/K drive, ←/→ or J/L turn, H intake, Y launch (automatic aim at the upper CELL), U uses the FLOWER. Or connect a second gamepad; it is detected as controller 2. Only during a match in the Follow Robot camera, the screen splits and each half follows one robot; on controller 2, hold R3 and move the right stick to adjust its view. With a second player and a Java TeleOp, gamepad1's keyboard A/B/X/Y buttons move to 1/2/3/4, and LB/RB to Z/X.
 
 ---
 
-## 📐 Project construction rules
+## 📐 Project Ground Rules
 
 - Identifiers, file and folder names, rules JSON keys and technical log messages are in English.
 - Interface text and documentation are in Brazilian Portuguese.
-- Code comments are in Portuguese, reserved for non-obvious decisions — the "why", not the "what".
+- Code comments are in Portuguese, reserved for non-obvious decisions - the "why", not the "what".
 - Official FTC terms (POLLEN, NECTAR, HIVE, TIP, FLOWER, GARDEN, LOADING ZONE, LEAVE, PARK) follow the manual's spelling.
 - Every implemented rule cites the manual section or page. Anything not in the manual is marked as an **assumption** in `data/rules/biobuzz-tu07.json`.
 
@@ -229,7 +229,7 @@ On the **Play** screen the team picks its number, event, robot, AUTO program (sa
 
 ---
 
-## 🚀 Installation
+## 🔧 Installation
 
 ```bash
 npm install
@@ -237,13 +237,13 @@ npm install
 
 ---
 
-## 🔐 Environment Configuration
+## 🔐 Environment Variables
 
 This project uses no environment variables. The application runs entirely in the browser and stores robots, Java projects and matches on the device itself (IndexedDB and localStorage).
 
 ---
 
-## ▶️ Running
+## ▶️ Usage
 
 | Command | What it does |
 |---|---|
@@ -272,7 +272,7 @@ The contents of `dist/` are a static site and can be published on any free host.
 
 ---
 
-## ⚠️ Notices
+## ⚠️ Disclaimer
 
 - Buzz Simulator is an **independent project, not affiliated with or endorsed by *FIRST*®**. *FIRST*®, *FIRST*® Tech Challenge and BIOBUZZ™ are registered trademarks of For Inspiration and Recognition of Science and Technology (*FIRST*).
 - The FIRST, BIOBUZZ/RTX and FTC logos used on the scoreboard came from the local FTC Live BIOBUZZ 2027 installation and are included with authorization confirmed by the author; see [public/branding/CREDITOS.md](public/branding/CREDITOS.md). Other FTC Live assets are not reused. The 3D models and remaining icons were recreated for this project; the colors follow *FIRST*'s official palette. The manual and official CAD files are not redistributed.

@@ -7,13 +7,13 @@
   <a href="https://www.linkedin.com/in/lucas-hochmann-rosa">
     <img src="https://img.shields.io/badge/LinkedIn-Lucas_Hochmann_Rosa-0A66C2?style=for-the-badge&logo=linkedin">
   </a>
-  <a href="#-tecnologias-utilizadas">
+  <a href="#-tecnologias">
     <img src="https://img.shields.io/badge/TypeScript-7-3178C6?style=for-the-badge&logo=typescript&logoColor=white">
   </a>
-  <a href="#-tecnologias-utilizadas">
+  <a href="#-tecnologias">
     <img src="https://img.shields.io/badge/Three.js-0.187-000000?style=for-the-badge&logo=threedotjs&logoColor=white">
   </a>
-  <a href="#-tecnologias-utilizadas">
+  <a href="#-tecnologias">
     <img src="https://img.shields.io/badge/Vite-8-646CFF?style=for-the-badge&logo=vite&logoColor=white">
   </a>
   <a href="LICENSE">
@@ -23,11 +23,11 @@
 
 <p align="center">🇧🇷 Português · <a href="README.en.md">🇺🇸 English</a></p>
 
-> Projete, programe e jogue FTC — direto do navegador. Criado em parceria com a **[WestSharksFTC #24823](https://www.westsharksftc.com/)**.
+> Projete, programe e jogue FTC - direto do navegador. Criado em parceria com a **[WestSharksFTC #24823](https://www.westsharksftc.com/)**.
 
 ---
 
-## ⚡ Início
+## ⚡ Início Rápido
 
 ```bash
 git clone https://github.com/lucas-h-rosa/ftc-buzz-simulator.git
@@ -57,7 +57,7 @@ A fonte da verdade das regras é o manual oficial *BIOBUZZ Competition Manual*, 
 
 ---
 
-## ✨ Principais Funcionalidades
+## ✨ Funcionalidades
 
 - **Campo 3D com as medidas do manual:** 36 TILES, LOADING ZONES, GARDENS, a estrutura com duas HIVEs biestáveis (±30°) e 4 FLOWERS; 40 POLLEN e 16 NECTAR perfurados na largada oficial (§10.3.1), com física real.
 - **Partida completa:** AUTO de 30 s, transição de 8 s e TELEOP de 2:00, com relógio oficial e buzinas.
@@ -91,12 +91,12 @@ A fonte da verdade das regras é o manual oficial *BIOBUZZ Competition Manual*, 
 
 - [Arquitetura](#️-arquitetura)
 - [Mapa dos Módulos](#️-mapa-dos-módulos)
-- [Tecnologias utilizadas](#-tecnologias-utilizadas)
+- [Tecnologias](#-tecnologias)
 - [Dinâmica da partida](#-dinâmica-da-partida)
-- [Regras da construção do projeto](#-regras-da-construção-do-projeto)
+- [Regras de construção do projeto](#-regras-de-construção-do-projeto)
 - [Requisitos](#️-requisitos)
 - [Instalação](#-instalação)
-- [Configuração de Ambiente](#-configuração-de-ambiente)
+- [Variáveis de Ambiente](#-variáveis-de-ambiente)
 - [Execução](#️-execução)
 - [Deploy e uso offline](#-deploy-e-uso-offline)
 - [Avisos](#️-avisos)
@@ -160,7 +160,7 @@ O motor de pontuação não depende do 3D: recebe um "retrato" da partida e devo
 
 ---
 
-## 🧰 Tecnologias utilizadas
+## 🧰 Tecnologias
 
 **Linguagem:** TypeScript 7, com tipagem forte para as regras.
 
@@ -203,19 +203,19 @@ Na tela **Jogar** a equipe escolhe número, evento, robô, programa do AUTO (de 
 | Mecanismo da FLOWER: colocar (robô de treino) ou servo de retirada (REV DUO, AndyMark) | G | RB |
 | Velocidade / ângulo do lançador | ↑ ↓ / ← → | direcional |
 | HUMAN PLAYER: introduzir NECTAR | N | Y |
-| Câmera · direção · reiniciar · pausar | C · O · R · Esc | Back · — · — · Start |
-| Placar: transmissão → cronômetro grande → piloto → oculto | V | — |
+| Câmera · direção · reiniciar · pausar | C · O · R · Esc | Back · - · - · Start |
+| Placar: transmissão → cronômetro grande → piloto → oculto | V | - |
 | Câmera "Seguir robô": girar / inclinar / aproximar | arrastar o mouse / roda / duplo clique volta ao padrão | analógico direito ↕ inclina; R3 + ↔ gira |
 
 **Controles do 2º jogador:** ↑/↓ ou I/K anda, ←/→ ou J/L gira, H coleta, Y lança (mira automática na CELL de cima), U usa a FLOWER. Ou conecte um segundo controle: ele é detectado como o controle 2. Só na câmera "Seguir robô" durante a partida, a tela divide e cada metade acompanha um robô; no controle 2, segure R3 e mova o analógico direito para ajustar sua visão. Com 2º jogador e TeleOp em Java, os botões A/B/X/Y do gamepad1 no teclado passam para 1/2/3/4, e LB/RB para Z/X.
 
 ---
 
-## 📐 Regras da construção do projeto
+## 📐 Regras de construção do projeto
 
 - Identificadores, nomes de arquivos e pastas, chaves do JSON de regras e mensagens técnicas de log ficam em inglês.
 - Textos de interface e documentação ficam em português do Brasil.
-- Comentários no código ficam em português, reservados para decisões não óbvias — o "porquê", não o "o quê".
+- Comentários no código ficam em português, reservados para decisões não óbvias - o "porquê", não o "o quê".
 - Termos oficiais do FTC (POLLEN, NECTAR, HIVE, TIP, FLOWER, GARDEN, LOADING ZONE, LEAVE, PARK) seguem a grafia do manual.
 - Toda regra implementada cita a seção ou página do manual. O que não está no manual fica marcado como **suposição** em `data/rules/biobuzz-tu07.json`.
 
@@ -229,7 +229,7 @@ Na tela **Jogar** a equipe escolhe número, evento, robô, programa do AUTO (de 
 
 ---
 
-## 🚀 Instalação
+## 🔧 Instalação
 
 ```bash
 npm install
@@ -237,7 +237,7 @@ npm install
 
 ---
 
-## 🔐 Configuração de Ambiente
+## 🔐 Variáveis de Ambiente
 
 Este projeto não usa variáveis de ambiente. A aplicação roda inteiramente no navegador e guarda robôs, projetos Java e partidas no próprio aparelho (IndexedDB e localStorage).
 
