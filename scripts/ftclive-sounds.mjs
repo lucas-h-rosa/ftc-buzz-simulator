@@ -1,6 +1,6 @@
 // Buzz Simulator — Criado por Lucas Hochmann Rosa (https://github.com/lucas-h-rosa), em parceria com WestSharksFTC #24823.
 // Copia os sons de partida do FTC Live instalado neste computador (precisa estar aberto) para
-// public/sounds/ftclive/. Os arquivos são da FIRST e ficam fora do git: cada pessoa copia da própria instalação.
+// public/sounds/ftclive/. Os arquivos são da FIRST e estão versionados; o script só os atualiza (créditos em public/branding/CREDITOS.md).
 // Sem eles, o jogo usa as buzinas sintetizadas.
 // Uso: node scripts/ftclive-sounds.mjs [http://localhost] [usuário]   (o usuário padrão do FTC Live é "local", sem senha)
 import { mkdirSync, writeFileSync } from "node:fs";

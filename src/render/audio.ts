@@ -1,6 +1,6 @@
 // Buzz Simulator — Criado por Lucas Hochmann Rosa (https://github.com/lucas-h-rosa), em parceria com WestSharksFTC #24823.
 // Sons do jogo, sintetizados com a Web Audio API: batidas das bolas, lançamento, TIP da HIVE com torcida,
-// pontos e as buzinas da partida. Os avisos de partida usam os sons do FTC Live quando estão neste aparelho.
+// pontos e as buzinas da partida. Os avisos de partida usam os sons do FTC Live de public/sounds/ftclive.
 
 const PREFS_KEY = "buzz-simulator:sound";
 const MAX_IMPACTS_PER_SECOND = 14;
@@ -10,7 +10,7 @@ export type Buzzer = "start" | "teleop" | "endgame" | "end";
 /** Momentos da partida que têm som próprio nos eventos (os mesmos avisos do sistema de placar oficial). */
 export type MatchCue = "preMatch" | "abort" | "unmute" | "matchStart" | "autoEnd" | "controllers" | "countdown" | "teleopStart" | "midMatch" | "endgameWarning" | "matchEnd" | "results";
 
-// Sons de partida do FTC Live, copiados da instalação local por scripts/ftclive-sounds.mjs (ficam fora do git).
+// Sons de partida do FTC Live, copiados da instalação do FTC Live por scripts/ftclive-sounds.mjs (créditos em public/branding/CREDITOS.md).
 // Sem os arquivos, cada momento cai na buzina sintetizada correspondente (ou em silêncio, nos avisos de voz).
 const CUE_FILES: Record<MatchCue, string> = {
   preMatch: "countdown",
