@@ -44,7 +44,7 @@ Os três são os robôs **mais simples** da temporada:
 | Tempo entre lançamentos (s) | 0,30 | 0,45 | 0,50 | 0,40 |
 | Retirada na FLOWER | intake | intake | servo | servo |
 
-**Medidas:** base e altura vêm dos CADs, convertidos com `npm run cad:convert` e orientados na Oficina (vista de cima).
+**Medidas:** base e altura vêm dos CADs, convertidos com `npm run cad:convert` e orientados pela vista de cima.
 
 | Starter bot | Peças convertidas | Eixo para cima no CAD | Caixa medida (pol) |
 |---|---|---|---|
@@ -55,16 +55,11 @@ Os três são os robôs **mais simples** da temporada:
 ¹ A caixa do REV DUO passa de 18 pol no comprimento. Provavelmente alguma peça está fora da posição de largada ou solta no CAD; a física usa 18 pol (R102).
 
 **Suposições:**
-- A frente de cada modelo (lado do intake) foi escolhida pela vista de cima. No AndyMark ela é a menos certa: se o robô aparecer andando de costas, gire 180° na Oficina.
-- Velocidade, giro, massa e tempo entre lançamentos são estimativas pelo tipo de motor e de tração, não medidas. A Oficina vai calcular esses valores pelo mecanismo real de cada equipe.
+- A frente de cada modelo (lado do intake) foi escolhida pela vista de cima. No AndyMark ela é a menos certa: se o robô aparecer andando de costas, corrija a orientação no modelo.
+- Velocidade, giro, massa e tempo entre lançamentos são estimativas pelo tipo de motor e de tração, não medidas.
 
-## Jogar com o CAD de verdade
-Os CADs dos fabricantes não ficam no repositório, mas cada equipe pode baixá-los, convertê-los e importá-los na Oficina (passo a passo em `docs/cad-import.md`):
-1. `npm run cad:convert -- "REV DUO - FTC Starter Bot - BIOBUZZ.step" rev-duo.glb`
-2. Oficina → escolher o GLB → eixo e frente → mecanismos "REV DUO Starter Bot" → guardar.
-3. Na tela "Jogar", escolher o robô marcado como "CAD importado".
-
-Com o CAD importado, o modelo do fabricante substitui o nosso, e a física continua a da variante.
+## CAD dos fabricantes
+Os CADs dos fabricantes não ficam no repositório. Quem tiver os arquivos pode gerar os modelos localmente com `npm run cad:convert` e `npm run robots:models` (ver `docs/visual-plan.md`). A importação de CAD pela interface foi removida do simulador.
 
 ## Como o servo funciona no simulador
 1. O robô encosta a frente na FLOWER (até 6 pol entre a frente e o eixo).

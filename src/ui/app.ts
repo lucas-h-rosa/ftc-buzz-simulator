@@ -8,17 +8,14 @@ import { escapeHtml } from "./dom";
 import { ICON_BRAND } from "./icons";
 import { DEFAULT_BOT_LAUNCH_CYCLE_S, DEFAULT_LAUNCH_CYCLE_S, clampLaunchCycle } from "../config/robotDefaults";
 import { ROBOT_PRESETS, ROBOT_PRESET_IDS, robotPreset, type RobotPresetId } from "../config/robotPresets";
-import { CAD_PREFIX, listRobots } from "../workshop/robotStore";
 import { bindRanking, rankingHtml } from "./ranking";
-import { getProject, listProjects, opModeRef, parseOpModeRef, type HardwareUse } from "../java/project";
-import type { JavaOpModeRun, JavaSetup } from "../game/game";
-import { bindTeamRobots, teamRobotsHtml } from "./teamRobots";
 import { firstHtml, homeHtml } from "./home";
 import { applySystemTheme, setSurface } from "./theme";
 import { BOT_LEVELS, type BotLevel } from "../game/bot";
 import { pageHeaderHtml } from "./pageChrome";
+import { controlTestHtml, mountControlTest } from "./controlTest";
 
-type Route = "home" | "setup" | "workshop" | "leaderboard" | "teamRobots" | "first" | "about";
+type Route = "home" | "setup" | "leaderboard" | "first" | "about";
 
 const NAV: Array<[Route, string]> = [
   ["home", "Início"],
@@ -48,19 +45,6 @@ async function importFresh<T>(load: () => Promise<T>): Promise<T> {
     }
     throw error;
   }
-}
-
-/** Programa do AUTO: um exemplo ou um OpMode Java ("java:<projeto>|<classe>"). */
-function readAutoChoice(value: string | undefined, fallback: AutoProgramId): Pick<Preferences, "autoProgram" | "javaAuto"> {
-  if (value?.startsWith("java:")) return { autoProgram: fallback, javaAuto: value.slice(5) };
-  return { autoProgram: (value as AutoProgramId) ?? "leavePark", javaAuto: "" };
-}
-
-/** Robô escolhido na tela "Jogar": um modelo do simulador ou um CAD importado (com os mecanismos guardados). */
-function readRobotChoice(input: HTMLInputElement | null): Pick<Preferences, "robotPreset" | "robotModelId"> {
-  const value = input?.value ?? "generic";
-  if (value.startsWith(CAD_PREFIX)) return { robotPreset: robotPreset(input?.dataset.preset).id, robotModelId: value.slice(CAD_PREFIX.length) };
-  return { robotPreset: robotPreset(value).id, robotModelId: "" };
 }
 
 const PLAY_FORMATS: Record<
@@ -141,9 +125,7 @@ export class App {
       home: () => homeHtml(),
       first: () => firstHtml(),
       setup: () => this.setupHtml(),
-      workshop: () => this.workshopPageHtml(),
       leaderboard: () => rankingHtml(),
-      teamRobots: () => teamRobotsHtml(this.prefs.teamNumber),
       about: () => this.aboutHtml(),
     };
     const pageClass = route === "home" ? "page" : "page ref-page";
@@ -152,7 +134,6 @@ export class App {
     setSurface(true);
     if (route === "setup") this.bindSetup();
     if (route === "leaderboard") bindRanking(this.root);
-    if (route === "teamRobots") bindTeamRobots(this.root);
     this.root.querySelectorAll<HTMLElement>("[data-go]").forEach((el) =>
       el.addEventListener("click", (event) => {
         event.preventDefault();
@@ -188,30 +169,22 @@ export class App {
       </div></footer>`;
   }
 
-  private workshopPageHtml(): string {
-    return `${pageHeaderHtml("CAD + Java", "", "Oficina", "Área de preparação do robô e do TeamCode.")}
-      <div class="wrap">
-        <div class="empty"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7z"/></svg><span>As ferramentas de importação de CAD e de código estão temporariamente fora da interface. Os robôs de treino continuam disponíveis na configuração da partida.</span></div>
-        <div class="bar"><button class="btn btn-y" type="button" data-go="setup">Escolher robô e jogar</button></div>
-      </div>`;
-  }
-
   private setupHtml(): string {
     const p = this.prefs;
     const playMode: "solo" | "dupla" = p.playMode ?? (p.partnerPlayer ? "dupla" : "solo");
     const side: "red" | "blue" = p.alliance ?? "red";
     const fmtList = PLAY_FORMATS[playMode];
     const fmtId = fmtList.some((f) => f.id === p.matchFormatId) ? p.matchFormatId! : fmtList[0].id;
-    const autoChoices = (name: string, selected: AutoProgramId, isJava: boolean) =>
+    const autoChoices = (name: string, selected: AutoProgramId) =>
       (Object.keys(AUTO_PROGRAMS) as AutoProgramId[])
         .map(
-          (id) => `<label class="opt"><input type="radio" name="${name}" value="${id}" ${!isJava && selected === id ? "checked" : ""}><b>${AUTO_PROGRAMS[id].label}</b><span>${AUTO_PROGRAMS[id].description}</span></label>`,
+          (id) => `<label class="opt"><input type="radio" name="${name}" value="${id}" ${selected === id ? "checked" : ""}><b>${AUTO_PROGRAMS[id].label}</b><span>${AUTO_PROGRAMS[id].description}</span></label>`,
         )
         .join("");
-    const robotChoices = (name: string, selected: RobotPresetId, hasCad: boolean) =>
+    const robotChoices = (name: string, selected: RobotPresetId) =>
       ROBOT_PRESET_IDS.map((id) => {
         const r = ROBOT_PRESETS[id];
-        return `<label class="opt"><input type="radio" name="${name}" value="${id}" ${!hasCad && selected === id ? "checked" : ""}><b>${r.label}</b><span>${r.description}</span></label>`;
+        return `<label class="opt"><input type="radio" name="${name}" value="${id}" ${selected === id ? "checked" : ""}><b>${r.label}</b><span>${r.description}</span></label>`;
       }).join("");
     const qualityOptions = (["low", "medium", "high"] as Quality[])
       .map((q) => `<label><input type="radio" name="quality" value="${q}" ${p.quality === q ? "checked" : ""}><span>${q === "low" ? "Baixa" : q === "medium" ? "Média" : "Alta"}</span></label>`)
@@ -229,7 +202,7 @@ export class App {
           <label class="opt"><input type="radio" name="mode" value="solo" ${playMode === "solo" ? "checked" : ""}><b>Solo</b><span>Um jogador, com bots completando a partida.</span></label>
           <label class="opt"><input type="radio" name="mode" value="dupla" ${playMode === "dupla" ? "checked" : ""}><b>Dupla</b><span>Dois jogadores no mesmo computador, cada um com seu controle. A câmera Seguir robô divide a tela.</span></label>
         </div>
-        <p class="hint ${playMode !== "dupla" ? "hid" : ""}" id="dupHint" style="margin-top:8px">O controle 1 é o primeiro conectado e o controle 2 é o segundo.</p>
+        <p class="hint ${playMode !== "dupla" ? "hid" : ""}" id="dupHint" style="margin-top:8px">O controle de índice 0 pilota o jogador 1; o de índice 1 pilota o jogador 2. Teste os dois abaixo antes de iniciar.</p>
 
         <h2 class="s">Formato da partida</h2>
         <div class="row" id="formats"></div>
@@ -244,19 +217,25 @@ export class App {
             <div class="plh"><h3 id="pt1">${playMode === "solo" ? "Você" : "Jogador 1"}</h3><span class="tag" id="tag1"></span></div>
             <label class="f" style="max-width:260px">Número da equipe<input id="team" type="text" value="${escapeHtml(p.teamNumber)}" inputmode="numeric" maxlength="6"><small>Aparece no ROBOT SIGN e no placar.</small></label>
             <p class="sub">Robô</p>
-            <div class="row">${robotChoices("robot", p.robotPreset, !!p.robotModelId)}<div data-imported-robots></div></div>
+            <div class="row">${robotChoices("robot", p.robotPreset)}</div>
             <p class="sub">Programa do AUTO</p>
-            <div class="row">${autoChoices("auto", p.autoProgram, !!p.javaAuto)}<div data-java-auto></div></div>
+            <div class="row">${autoChoices("auto", p.autoProgram)}</div>
+            <label class="field-orientation"><input type="checkbox" name="field-oriented-p1" ${p.fieldOrientedPlayer1 !== false ? "checked" : ""}><span><b>Direção field-oriented</b><small>Frente do controle segue a perspectiva da aliança vermelha/azul, mesmo quando o robô gira.</small></span></label>
           </div>
           <div class="pl hid" id="pl2">
             <div class="plh"><h3 id="pt2">Jogador 2</h3><span class="tag" id="tag2"></span></div>
             <label class="f" style="max-width:260px">Número da equipe<input id="team2" type="text" value="${escapeHtml(p.player2Team ?? "")}" inputmode="numeric" maxlength="6" placeholder="Ex.: 12345"><small>Aparece no ROBOT SIGN e no placar.</small></label>
             <p class="sub">Robô</p>
-            <div class="row">${robotChoices("r2", p.player2Preset ?? "generic", false)}</div>
+            <div class="row">${robotChoices("r2", p.player2Preset ?? "generic")}</div>
             <p class="sub">Programa do AUTO</p>
-            <div class="row">${autoChoices("a2", p.player2Auto ?? "leavePark", false)}</div>
+            <div class="row">${autoChoices("a2", p.player2Auto ?? "leavePark")}</div>
+            <label class="field-orientation"><input type="checkbox" name="field-oriented-p2" ${p.fieldOrientedPlayer2 !== false ? "checked" : ""}><span><b>Direção field-oriented</b><small>Referência independente para o lado da aliança do jogador 2.</small></span></label>
           </div>
         </div>
+        <section class="control-test" aria-labelledby="control-test-title">
+          <div class="control-test-heading"><div><span>ENTRADA AO VIVO</span><h2 id="control-test-title">Teste de controles</h2></div><p>Conecte os controles e mova os analógicos. O desenho acompanha os eixos e destaca o botão B de disparo.</p></div>
+          ${controlTestHtml()}
+        </section>
         <p class="hint" style="margin-top:8px">Variantes inspiradas nos starter bots públicos do BIOBUZZ. Eles não manipulam NECTAR nem pontuam na FLOWER: só retiram POLLEN dela.</p>
 
         <div id="botsBox">
@@ -273,7 +252,11 @@ export class App {
           </div>
           <small>O valor representa o ciclo de quatro lançamentos. O simulador divide automaticamente por quatro, mesmo quando há menos elementos no depósito. Cada robô mantém seu próprio padrão.</small>
         </div>
-        <div class="f" style="margin-top:18px">Qualidade gráfica<div class="seg" role="radiogroup">${qualityOptions}</div><small class="hint">Baixa: Chromebook e tablet. Média: notebook comum. Alta: sombras e mais detalhes.</small></div>
+        <section class="quality-setting" aria-labelledby="quality-title">
+          <h3 id="quality-title">Qualidade gráfica</h3>
+          <div class="seg" role="radiogroup" aria-label="Nível de qualidade gráfica">${qualityOptions}</div>
+          <small class="hint">Baixa: Chromebook e tablet. Média: notebook comum. Alta: sombras e mais detalhes.</small>
+        </section>
 
         <h2 class="s">Nome do evento</h2>
         <label class="f" style="max-width:640px"><span class="hint" style="font-weight:700;color:var(--ref-ink)">Barra superior do placar</span><input type="text" id="ev" value="${escapeHtml(p.eventName)}" maxlength="40"><small>Por padrão usa o nome do formato da partida. Edite para colocar o nome do seu evento.</small></label>
@@ -287,6 +270,7 @@ export class App {
     const form = this.root.querySelector<HTMLFormElement>("[data-setup]")!;
     const stepsEl = form.querySelector<HTMLElement>(".steps")!;
     const q = <T extends HTMLElement>(sel: string) => form.querySelector<T>(sel)!;
+    this.cleanup = mountControlTest(form);
     let playMode: "solo" | "dupla" = (form.querySelector<HTMLInputElement>('input[name="mode"]:checked')?.value as "solo" | "dupla") ?? "solo";
     let fmtId = stepsEl.dataset.initFmt || PLAY_FORMATS[playMode][0].id;
     let side: "red" | "blue" = (stepsEl.dataset.initSide as "red" | "blue") || "red";
@@ -344,15 +328,14 @@ export class App {
       this.prefs = {
         teamNumber: team,
         eventName: q<HTMLInputElement>("#ev").value.trim() || f.t,
-        ...readAutoChoice(form.querySelector<HTMLInputElement>('input[name="auto"]:checked')?.value, this.prefs.autoProgram),
-        javaTeleop: "",
+        autoProgram: (form.querySelector<HTMLInputElement>('input[name="auto"]:checked')?.value as AutoProgramId) ?? "leavePark",
         botPartner,
         partnerPlayer,
         botOpponents,
         botLevel: (form.querySelector<HTMLInputElement>('input[name="bot-level"]:checked')?.value as BotLevel) ?? this.prefs.botLevel,
         quality: (form.querySelector<HTMLInputElement>('input[name="quality"]:checked')?.value as Quality) ?? this.prefs.quality,
         launchCycleS: parseCycle(q<HTMLInputElement>("#interval").value, DEFAULT_LAUNCH_CYCLE_S),
-        ...readRobotChoice(form.querySelector<HTMLInputElement>('input[name="robot"]:checked')),
+        robotPreset: robotPreset(form.querySelector<HTMLInputElement>('input[name="robot"]:checked')?.value).id,
         playMode,
         matchFormatId: f.id,
         alliance: side,
@@ -361,6 +344,8 @@ export class App {
         player2Auto: (form.querySelector<HTMLInputElement>('input[name="a2"]:checked')?.value as AutoProgramId) ?? "leavePark",
         player2LaunchCycleS: parseCycle(q<HTMLInputElement>("#cP2Input").value, DEFAULT_LAUNCH_CYCLE_S),
         botLaunchCycleS: parseCycle(q<HTMLInputElement>("#cBotInput").value, DEFAULT_BOT_LAUNCH_CYCLE_S),
+        fieldOrientedPlayer1: q<HTMLInputElement>('input[name="field-oriented-p1"]').checked,
+        fieldOrientedPlayer2: q<HTMLInputElement>('input[name="field-oriented-p2"]').checked,
         eventTouched: evTouched,
       };
       savePrefs(this.prefs);
@@ -369,7 +354,7 @@ export class App {
     const bindRobotChange = () => {
       form.querySelectorAll<HTMLInputElement>('input[name="robot"]').forEach((input) =>
         input.addEventListener("change", () => {
-          const cycle = robotPreset(readRobotChoice(input).robotPreset).launchCycleS;
+          const cycle = robotPreset(input.value).launchCycleS;
           q<HTMLInputElement>("#interval").value = formatCycle(cycle);
         }),
       );
@@ -404,35 +389,6 @@ export class App {
     renderBoard();
     bindRobotChange();
 
-    // OpModes Java dos projetos importados na Oficina
-    void listProjects().then((projects) => {
-      const choice = (name: string, type: "autonomous" | "teleop", current: string) =>
-        projects
-          .flatMap((proj) =>
-            proj.opModes
-              .filter((o) => o.type === type && !o.disabled)
-              .map((o) => {
-                const ref = opModeRef(proj.id, o.className);
-                return `<label class="opt"><input type="radio" name="${name}" value="${name === "auto" ? "java:" : ""}${escapeHtml(ref)}" ${current === ref ? "checked" : ""}><b>${escapeHtml(o.name)} <span class="badge badge-ok">Java</span></b><span>${escapeHtml(proj.name)} · ${escapeHtml(o.className)}</span></label>`;
-              }),
-          )
-          .join("");
-      const auto = form.querySelector("[data-java-auto]");
-      if (auto) auto.innerHTML = choice("auto", "autonomous", this.prefs.javaAuto);
-    });
-
-    // robôs importados na Oficina (IndexedDB) entram depois, sem atrasar a tela
-    void listRobots().then((robots) => {
-      const slot = form.querySelector("[data-imported-robots]");
-      if (!slot || !robots.length) return;
-      slot.innerHTML = robots
-        .map(
-          (r) => `<label class="opt"><input type="radio" name="robot" value="${CAD_PREFIX}${r.id}" data-preset="${r.preset}" ${this.prefs.robotModelId === r.id ? "checked" : ""}><b>${escapeHtml(r.name)} <span class="badge badge-ok">CAD salvo</span></b><span>${r.sizeIn.length.toFixed(1)} × ${r.sizeIn.width.toFixed(1)} pol · mecanismos: ${escapeHtml(ROBOT_PRESETS[r.preset]?.label ?? r.preset)}</span></label>`,
-        )
-        .join("");
-      bindRobotChange();
-    });
-
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       read();
@@ -441,20 +397,11 @@ export class App {
     });
   }
 
-  async mountWorkshop(): Promise<void> {
-    const host = this.root.querySelector<HTMLElement>("[data-workshop]");
-    if (!host) return;
-    // Three.js só é carregado ao abrir a Oficina
-    const { mountWorkshop } = await importFresh(() => import("./workshop"));
-    if (!host.isConnected) return;
-    this.cleanup = await mountWorkshop(host);
-  }
-
   private aboutHtml(): string {
     return `
       ${pageHeaderHtml(`v${APP.version} · Licença ${APP.license}`, "", "Sobre")}
       <div class="wrap grid g2 about-grid">
-        <article class="card" style="--c:var(--yellow)"><h3>Missão</h3><p>Permitir que estudantes pratiquem CAD e programação de robôs do <em>FIRST</em>® Tech Challenge em um só lugar, sem precisar do robô físico, de instalação ou de internet depois do primeiro acesso.</p></article>
+        <article class="card" style="--c:var(--yellow)"><h3>Missão</h3><p>Permitir que estudantes pratiquem o jogo e a estratégia com robôs do <em>FIRST</em>® Tech Challenge em um só lugar, sem precisar do robô físico, de instalação ou de internet depois do primeiro acesso.</p></article>
         <article class="card" style="--c:var(--orange)"><h3>Créditos</h3><p>Criado por <a href="${APP.authorUrl}" target="_blank" rel="noopener">${APP.author}</a>, em parceria com <a href="${APP.partnerUrl}" target="_blank" rel="noopener">${APP.partner}</a> (SESI SENAI Chapecó).</p></article>
         <article class="card" style="--c:var(--blue)"><h3>Regras</h3><p>Fonte da verdade: <em>2026-2027 FIRST® Tech Challenge Competition Manual — BIOBUZZ™ presented by RTX</em>, versão ${APP.manualVersion}. Medidas que o manual não informa (como o peso que vira a HIVE) estão marcadas como suposição no arquivo de regras e podem mudar entre as versões.</p></article>
         <article class="card" style="--c:var(--red)"><h3>Independência de plataforma</h3><p>Roda em qualquer navegador moderno com WebGL 2 — Windows, macOS, Linux, Chromebook e tablets — sem instalar nada.</p></article>
@@ -482,7 +429,7 @@ export class App {
       matchLabel: mode === "practice" ? "Treino livre" : "Partida de treino",
       launchCycleS: clampLaunchCycle(p.launchCycleS),
       robotPreset: p.robotPreset,
-      robotModelId: p.robotModelId || undefined,
+      fieldOrientedPlayer1: p.fieldOrientedPlayer1 !== false,
       bots: {
         partner: p.botPartner,
         partnerPlayer: p.partnerPlayer,
@@ -495,74 +442,16 @@ export class App {
         player2Auto: p.player2Auto,
         player2LaunchCycleS: p.player2LaunchCycleS,
         botLaunchCycleS: p.botLaunchCycleS,
+        fieldOrientedPlayer2: p.fieldOrientedPlayer2 !== false,
       },
     };
     history.replaceState(null, "", "#play");
     this.root.innerHTML = "";
-    if (this.prefs.javaAuto || this.prefs.javaTeleop) {
-      const java = await this.prepareJava(mode);
-      if (java === "cancel") return;
-      if (java) options.java = java;
-    }
     const restart = (opts: GameOptions) => {
       this.teardown();
       void this.mountGame(opts, restart);
     };
     await this.mountGame(options, restart);
-  }
-
-  /**
-   * Compila os OpModes escolhidos antes de abrir a arena (com cache, então da segunda vez é imediato).
-   * Devolve "cancel" se a equipe voltou, null para jogar sem o código.
-   */
-  private async prepareJava(mode: GameMode): Promise<JavaSetup | null | "cancel"> {
-    const page = (html: string) => (this.root.innerHTML = `<main class="page">${html}</main>`);
-    page(`<h1>Preparando o código Java</h1><p class="lead" data-progress>Abrindo o projeto…</p>`);
-    const progress = (text: string) => {
-      const el = this.root.querySelector("[data-progress]");
-      if (el) el.textContent = text;
-    };
-    const { compileOpMode } = await importFresh(() => import("../java/javaRuntime"));
-    const setup: JavaSetup = { deviceMap: {}, hardware: [] };
-    const errors: string[] = [];
-    const roles: Array<["auto" | "teleop", string]> = [];
-    if (this.prefs.javaAuto && mode === "match") roles.push(["auto", this.prefs.javaAuto]);
-    if (this.prefs.javaTeleop) roles.push(["teleop", this.prefs.javaTeleop]);
-    const hardware = new Map<string, HardwareUse>();
-    for (const [role, ref] of roles) {
-      const parsed = parseOpModeRef(ref);
-      const project = parsed ? await getProject(parsed.projectId) : undefined;
-      const op = project?.opModes.find((o) => o.className === parsed?.className);
-      if (!project || !op) {
-        errors.push(`O OpMode escolhido para o ${role === "auto" ? "AUTO" : "TELEOP"} não existe mais (projeto removido?).`);
-        continue;
-      }
-      progress(`${op.name}: preparando…`);
-      const result = await compileOpMode(project, op, (text) => progress(`${op.name}: ${text}`));
-      if (!result.ok) {
-        errors.push(`${op.name}:`, ...result.errors.map((e) => `  ${e}`));
-        continue;
-      }
-      const run: JavaOpModeRun = { label: op.name, js: result.js };
-      setup[role] = run;
-      Object.assign(setup.deviceMap, project.deviceMap);
-      project.hardware.forEach((h) => hardware.set(h.name, h));
-    }
-    setup.hardware = [...hardware.values()];
-    if (!errors.length) return setup.auto || setup.teleop ? setup : null;
-    return new Promise((resolve) => {
-      page(`<h1>O código Java não compilou</h1>
-        <pre class="notice java-errors">${escapeHtml(errors.join("\n"))}</pre>
-        <div class="actions" style="display:flex;gap:12px;flex-wrap:wrap">
-          <button class="btn btn-primary" data-j="without">Jogar sem o código</button>
-          <button class="btn btn-secondary" data-j="back">Voltar</button>
-        </div>`);
-      this.root.querySelector('[data-j="without"]')!.addEventListener("click", () => resolve(setup.auto || setup.teleop ? setup : null));
-      this.root.querySelector('[data-j="back"]')!.addEventListener("click", () => {
-        resolve("cancel");
-        this.go("setup");
-      });
-    });
   }
 
   private async mountGame(options: GameOptions, restart: (o: GameOptions) => void): Promise<void> {

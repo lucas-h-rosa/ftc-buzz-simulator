@@ -9,6 +9,7 @@ import { ELEMENTS, FIELD, FLOWER, FLOWERS, INCH, toWorld, type Rect } from "./ge
 import { RAPIER, quatAboutY, yawOf, type PhysicsWorld } from "./physics";
 import { ALLIANCE_COLORS } from "./field";
 import { ROBOT_PRESETS, type RobotPreset } from "../config/robotPresets";
+import { FIXED_LAUNCH_ANGLE_DEG, LAUNCH_READY_RATIO, MAX_LAUNCH_SPEED_MPS } from "../config/robotDefaults";
 
 export interface DriveCommand {
   /** Frente/trás, esquerda/direita (referencial do robô) e giro; todos entre -1 e 1. */
@@ -112,7 +113,11 @@ export class Robot {
   readonly group = new THREE.Group();
   readonly hopper: ElementKind[] = [];
   intakeOn = false;
-  launcherSpeed: number; // m/s
+  private wheelSpeed = 0;
+  private targetWheelSpeed = 0;
+  private reverseTimer = 0;
+  private flywheelMesh: THREE.Mesh | null = null;
+  private readonly intakeRollers: THREE.Mesh[] = [];
   launcherPitchDeg: number;
   disabled = false;
   private cooldown = 0;
@@ -145,8 +150,8 @@ export class Robot {
     const preset = config.preset;
     this.halfLength = preset.length / 2;
     this.halfWidth = preset.width / 2;
-    this.launcherSpeed = preset.launcherSpeed;
-    this.launcherPitchDeg = preset.launcherPitchDeg;
+    this.targetWheelSpeed = preset.launcherSpeed;
+    this.launcherPitchDeg = FIXED_LAUNCH_ANGLE_DEG;
     // saída à frente do mecanismo, para não colidir com o próprio robô
     this.launchExit = { forward: this.halfLength - 2.5, z: preset.height - 1 };
     // encostado no anel do meio (raio externo 2.6 pol), o eixo da FLOWER fica a ~meio comprimento + 2.7 do centro
@@ -323,6 +328,7 @@ export class Robot {
     const flyX = this.launchExit.forward - 3.5;
     const flywheel = add(new THREE.Mesh(new THREE.CylinderGeometry(2 * INCH, 2 * INCH, 7.5 * INCH, 16), rubber), flyX, towerTop - 2.5, 0);
     flywheel.rotation.x = Math.PI / 2;
+    this.flywheelMesh = flywheel;
     const ramp = add(new THREE.Mesh(new THREE.BoxGeometry(10 * INCH, 0.3 * INCH, 7.6 * INCH), alu), -1, CHASSIS_HEIGHT / 2 + towerH * 0.45, 0);
     ramp.rotation.z = -0.55;
     if (preset.id === "andymark") {
@@ -341,6 +347,7 @@ export class Robot {
       for (let i = 0; i < 6; i++) {
         const g = add(new THREE.Mesh(new THREE.CylinderGeometry(1.25 * INCH, 1.25 * INCH, 0.6 * INCH, 12), accent), intakeX, intakeY, (i - 2.5) * (preset.intakeWidth / 6));
         g.rotation.x = Math.PI / 2;
+        this.intakeRollers.push(g);
       }
     } else if (preset.id === "andymark") {
       // rodas complacentes em dois eixos
@@ -348,12 +355,14 @@ export class Robot {
         for (let i = 0; i < 4; i++) {
           const c = add(new THREE.Mesh(new THREE.CylinderGeometry(1.1 * INCH, 1.1 * INCH, 1 * INCH, 10), accent), intakeX + dx, intakeY + dy, (i - 1.5) * (preset.intakeWidth / 4));
           c.rotation.x = Math.PI / 2;
+          this.intakeRollers.push(c);
         }
       }
     } else {
       const rollerMat = preset.id === "generic" ? accent : new THREE.MeshStandardMaterial({ color: 0x1e5aa8, roughness: 0.6 });
       const roller = add(new THREE.Mesh(new THREE.CylinderGeometry(1.2 * INCH, 1.2 * INCH, preset.intakeWidth * INCH, 12), rollerMat), intakeX, intakeY, 0);
       roller.rotation.x = Math.PI / 2;
+      this.intakeRollers.push(roller);
     }
     for (const side of [-1, 1]) add(new THREE.Mesh(new THREE.BoxGeometry(3 * INCH, 3 * INCH, 0.25 * INCH), alu), hl - 0.5, bottom + 2, side * (preset.intakeWidth / 2 + 0.3));
 
@@ -389,6 +398,22 @@ export class Robot {
   pose(): { x: number; y: number; heading: number } {
     const t = this.body.translation();
     return { x: t.x / INCH, y: -t.z / INCH, heading: yawOf(this.body.rotation()) };
+  }
+
+  get launcherSpeed(): number {
+    return this.wheelSpeed;
+  }
+
+  set launcherSpeed(speed: number) {
+    this.targetWheelSpeed = Number.isFinite(speed) ? THREE.MathUtils.clamp(speed, 0, MAX_LAUNCH_SPEED_MPS) : 0;
+  }
+
+  get launcherTargetSpeed(): number {
+    return this.targetWheelSpeed;
+  }
+
+  get flywheelReady(): boolean {
+    return this.targetWheelSpeed <= 0.1 || this.wheelSpeed >= this.targetWheelSpeed * LAUNCH_READY_RATIO;
   }
 
   /** Velocidade real no campo (pol/s). */
@@ -444,6 +469,9 @@ export class Robot {
   drive(cmd: DriveCommand, dt: number, enabled: boolean): void {
     const { heading } = this.pose();
     const active = enabled && !this.disabled;
+    const spinTarget = active ? this.targetWheelSpeed : 0;
+    this.wheelSpeed += (spinTarget - this.wheelSpeed) * Math.min(1, dt / 0.45);
+    if (this.flywheelMesh) this.flywheelMesh.rotation.z += this.wheelSpeed / (2 * INCH) * dt;
     const fwd = active ? cmd.forward : 0;
     // tração tanque/6WD não anda de lado
     const str = active && this.config.preset.drivetrain === "mecanum" ? cmd.strafe : 0;
@@ -485,8 +513,27 @@ export class Robot {
   }
 
   /** Captura elementos que estão na boca do intake (até 4, G407; nunca NECTAR adversário, G408). */
-  updateIntake(elements: ElementManager, enabled: boolean): void {
-    if (!this.intakeOn || !enabled || this.disabled) return;
+  updateIntake(elements: ElementManager, enabled: boolean, reverse = false, dt = 1 / 60): void {
+    if (!enabled || this.disabled) return;
+    if (this.intakeOn) {
+      const direction = reverse ? -1 : 1;
+      for (const roller of this.intakeRollers) roller.rotation.y += direction * 18 * dt;
+    }
+    if (reverse) {
+      this.reverseTimer -= dt;
+      if (this.reverseTimer <= 0 && this.hopper.length > 0) {
+        this.reverseTimer = 0.18;
+        const kind = this.hopper.shift()!;
+        const { x, y, heading } = this.pose();
+        const forward = this.halfLength + 1.2;
+        const launchX = x + Math.cos(heading) * forward;
+        const launchY = y + Math.sin(heading) * forward;
+        const velocity = new THREE.Vector3(1.8 * Math.cos(heading), 0.9, -1.8 * Math.sin(heading));
+        elements.spawn(kind, launchX, launchY, ELEMENTS.pollenRadius + 0.2, velocity);
+      }
+      return;
+    }
+    if (!this.intakeOn) return;
     const { x, y, heading } = this.pose();
     const c = Math.cos(heading);
     const s = Math.sin(heading);
@@ -529,7 +576,7 @@ export class Robot {
 
   /** Lança um único elemento agora (se o lançador já recuperou). Devolve o tipo lançado ou null. */
   launchOne(elements: ElementManager, enabled: boolean): ElementKind | null {
-    if (!enabled || this.disabled || this.cooldown > 0 || this.hopper.length === 0) return null;
+    if (!enabled || this.disabled || this.cooldown > 0 || this.hopper.length === 0 || this.wheelSpeed < Math.max(1, this.targetWheelSpeed * LAUNCH_READY_RATIO)) return null;
     const kind = this.hopper.shift()!;
     const p = this.exitPoint(this.launchExit);
     const e = elements.spawn(kind, p.x, p.y, p.z, this.launchVelocity());
@@ -552,14 +599,18 @@ export class Robot {
     return this.burst;
   }
 
+  stopBurst(): void {
+    this.burst = false;
+  }
+
   /** Avança a rajada; chamado a cada passo de física. */
-  updateBurst(elements: ElementManager, enabled: boolean): void {
+  updateBurst(elements: ElementManager, enabled: boolean, aimReady = true): void {
     if (!this.burst) return;
     if (!enabled || this.disabled || this.hopper.length === 0) {
       this.burst = false;
       return;
     }
-    this.launchOne(elements, enabled);
+    if (aimReady) this.launchOne(elements, enabled);
     if (this.hopper.length === 0) this.burst = false;
   }
 

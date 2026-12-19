@@ -28,11 +28,6 @@ export interface Preferences {
   /** Duração do ciclo de quatro lançamentos (s); o motor divide o valor por quatro. */
   launchCycleS: number;
   robotPreset: RobotPresetId;
-  /** Robô importado na Oficina (id no IndexedDB); vazio = modelo próprio do simulador. */
-  robotModelId: string;
-  /** OpModes Java escolhidos ("<projeto>|<classe>"); vazio = programa de exemplo / pilotagem manual. */
-  javaAuto: string;
-  javaTeleop: string;
   /** Robôs-bot: parceiro na aliança vermelha, adversários azuis (0–2) e nível. */
   botPartner: boolean;
   /** O parceiro vermelho é um 2º jogador no mesmo computador (teclado IJKL ou 2º controle). */
@@ -48,6 +43,8 @@ export interface Preferences {
   player2Auto?: AutoProgramId;
   player2LaunchCycleS?: number;
   botLaunchCycleS?: number;
+  fieldOrientedPlayer1?: boolean;
+  fieldOrientedPlayer2?: boolean;
   eventTouched?: boolean;
 }
 
@@ -62,7 +59,7 @@ export function defaultQuality(): Quality {
 }
 
 export function loadPrefs(): Preferences {
-  const fallback: Preferences = { teamNumber: "24823", quality: defaultQuality(), autoProgram: "leavePark", eventName: "Treino da equipe", launchCycleS: DEFAULT_LAUNCH_CYCLE_S, robotPreset: "generic", robotModelId: "", javaAuto: "", javaTeleop: "", botPartner: true, partnerPlayer: false, botOpponents: 2, botLevel: "medium" };
+  const fallback: Preferences = { teamNumber: "24823", quality: defaultQuality(), autoProgram: "leavePark", eventName: "Treino da equipe", launchCycleS: DEFAULT_LAUNCH_CYCLE_S, robotPreset: "generic", botPartner: true, partnerPlayer: false, botOpponents: 2, botLevel: "medium", fieldOrientedPlayer1: true, fieldOrientedPlayer2: true };
   try {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return fallback;

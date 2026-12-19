@@ -7,7 +7,7 @@ import { computeScore, emptySnapshot, type MatchScore, type MatchSnapshot } from
 import { Controls, type ControlState } from "../input/controls";
 import { loadFieldModels } from "../render/fieldModels";
 import { loadRobotModels } from "../render/robotModels";
-import { Stage, QUALITY_SETTINGS, CAMERA_LABELS, type Quality } from "../render/stage";
+import { Stage, QUALITY_SETTINGS, CAMERA_LABELS, type CameraMode, type Quality } from "../render/stage";
 import { RAPIER, createWorld, initPhysics, yawOf, type PhysicsWorld } from "../sim/physics";
 import { buildField, ALLIANCE_COLORS } from "../sim/field";
 import { ElementManager, allianceOfNectar, nectarOf } from "../sim/elements";
@@ -18,55 +18,15 @@ import { Environment } from "../render/environment";
 import { type MatchCue, SoundBoard } from "../render/audio";
 import { ReplayPlayer, ReplayRecorder } from "./replay";
 import { FoulMonitor, type FoulRobot } from "./fouls";
-import { detectTags, hiveTags, type CameraIntrinsics, type CameraMount } from "../sim/vision";
+import { orientDrive } from "./drive";
 import type { SecondPlayerState } from "../input/controls";
 import { BotBrain, type BotLevel, type BotWorld } from "./bot";
 import { ROBOT_PRESETS, type RobotPresetId as BotPresetId } from "../config/robotPresets";
-import { HardwareBus } from "../java/hardwareBus";
-import { GamepadSource } from "../java/gamepadSource";
-import { runProgram } from "../java/javaRuntime";
-import type { HardwareUse } from "../java/project";
-import { getRobot } from "../workshop/robotStore";
-import { loadStoredModel } from "../workshop/cadImport";
-import type { RobotPreset } from "../config/robotPresets";
 import { robotPreset, type RobotPresetId } from "../config/robotPresets";
-import { ELEMENTS, FIELD, FLOWERS, GARDENS, HIVE, HIVE_INITIAL_UP_SIDE, LOADING_ZONES, circleTouchesRect, toWorld, INCH } from "../sim/geometry";
-import { AutoRunner, buildAutoSteps, hiveShot, RED_START, type AutoProgramId } from "./autonomous";
+import { ELEMENTS, FIELD, FLOWERS, GARDENS, HIVE, LOADING_ZONES, circleTouchesRect, toWorld, INCH } from "../sim/geometry";
+import { AutoRunner, buildAutoSteps, hiveAimForPose, RED_START, type AutoProgramId } from "./autonomous";
 
 export type GameMode = "practice" | "match";
-
-interface CadRobot {
-  model: THREE.Object3D;
-  sizeIn: { length: number; width: number; height: number };
-}
-
-/** A física usa a caixa do CAD (limitada ao tamanho de largada, R102) com os mecanismos da variante escolhida. */
-function withCadSize(preset: RobotPreset, cad?: CadRobot): RobotPreset {
-  if (!cad) return preset;
-  const clamp = (v: number) => Math.min(18, Math.max(8, v));
-  return { ...preset, length: clamp(cad.sizeIn.length), width: clamp(cad.sizeIn.width), height: Math.min(18, Math.max(8, cad.sizeIn.height)) };
-}
-
-/** OpMode já compilado para a partida. */
-export interface JavaOpModeRun {
-  label: string;
-  js: string;
-}
-
-export interface JavaSetup {
-  auto?: JavaOpModeRun;
-  teleop?: JavaOpModeRun;
-  deviceMap: Record<string, string>;
-  hardware: HardwareUse[];
-}
-
-export interface JavaView {
-  role: "auto" | "teleop";
-  label: string;
-  state: "INIT" | "RODANDO" | "PARADO";
-  telemetry: string;
-  error: string | null;
-}
 
 export interface BotOptions {
   /** Parceiro na aliança do jogador 1. */
@@ -84,6 +44,7 @@ export interface BotOptions {
   player2Auto?: AutoProgramId;
   player2LaunchCycleS?: number;
   botLaunchCycleS?: number;
+  fieldOrientedPlayer2?: boolean;
 }
 
 interface BotRobot {
@@ -108,6 +69,14 @@ const BOT_STARTS: Record<Alliance, Array<{ x: number; y: number; heading: number
 const BOT_PRESETS: BotPresetId[] = ["gobilda", "revDuo", "andymark"];
 const BOT_NECTAR_INTERVAL_S = 4;
 
+/** Menor diferença entre dois ângulos, em rad (-π a π). */
+function angleDiff(a: number, b: number): number {
+  let d = a - b;
+  while (d > Math.PI) d -= 2 * Math.PI;
+  while (d < -Math.PI) d += 2 * Math.PI;
+  return d;
+}
+
 export interface GameOptions {
   mode: GameMode;
   quality: Quality;
@@ -119,10 +88,7 @@ export interface GameOptions {
   /** Duração total para quatro disparos (s); o motor divide pelo tamanho padrão da carga. */
   launchCycleS: number;
   robotPreset: RobotPresetId;
-  /** Robô importado na Oficina; o modelo 3D e as medidas vêm do CAD. */
-  robotModelId?: string;
-  /** Código Java da equipe (AUTO e/ou TELEOP). */
-  java?: JavaSetup;
+  fieldOrientedPlayer1?: boolean;
   /** Parceiro e adversários controlados pelo simulador. */
   bots?: BotOptions;
 }
@@ -145,7 +111,9 @@ export interface GameView {
   score: MatchScore;
   hopper: string[];
   intakeOn: boolean;
+  intakeReversing: boolean;
   launcherSpeed: number;
+  launcherTargetSpeed: number;
   launcherPitch: number;
   launchCycleS: number;
   bursting: boolean;
@@ -154,7 +122,8 @@ export interface GameView {
   /** NECTAR de cada aliança que ainda está fora do campo (com o HUMAN PLAYER). */
   nectarOffField: Record<Alliance, number>;
   cameraLabel: string;
-  relativeDrive: boolean;
+  fieldOrientedPlayer1: boolean;
+  fieldOrientedPlayer2: boolean;
   fouls: FoulEntry[];
   messages: string[];
   fps: number;
@@ -166,8 +135,6 @@ export interface GameView {
   matchLabel: string;
   /** Equipes de cada aliança, na ordem do placar. */
   teams: Record<Alliance, string[]>;
-  /** OpMode Java em execução (telemetria para o HUD). */
-  java: JavaView | null;
   /** Replay em andamento (o jogo fica parado enquanto isso). */
   replay: { time: number; length: number; playing: boolean; speed: number } | null;
 }
@@ -207,6 +174,7 @@ export class Game {
   private readonly bots: BotRobot[] = [];
   private botNectarTimer = 0;
   private secondInput: SecondPlayerState | null = null;
+  private intakeReverseActive = false;
   private readonly environment: Environment;
   private readonly controls = new Controls();
   private readonly auto: AutoRunner;
@@ -219,12 +187,10 @@ export class Game {
   private settleTimer = 0;
   private lastFrame = 0;
   private raf = 0;
-  private relativeDrive = true;
   private lastViewAt = 0;
   private fpsFrames = 0;
   private fpsTime = 0;
   private fps = 0;
-  private lastControls: ControlState | null = null;
 
   private readonly tips: Record<Alliance, { auto: number; teleop: number }> = { red: { auto: 0, teleop: 0 }, blue: { auto: 0, teleop: 0 } };
   private readonly pools: Record<Alliance, NectarPool> = {
@@ -243,24 +209,11 @@ export class Game {
   private lastPhase: ClockState["phase"] | null = null;
   private lastFlowerUnlocked = false;
   private readonly cuesPlayed = new Set<MatchCue>();
-  // Código Java: um HardwareBus por OpMode em execução
-  private javaBus: HardwareBus | null = null;
-  private javaRole: "auto" | "teleop" | null = null;
-  private readonly retiring: Array<{ bus: HardwareBus; until: number }> = [];
-  private gamepads: GamepadSource | null = null;
-  private lastPose = { x: 0, y: 0, h: 0, vx: 0, vy: 0, vh: 0 };
-
   static async create(container: HTMLElement, options: GameOptions, callbacks: GameCallbacks): Promise<Game> {
     await initPhysics();
-    let cad: CadRobot | undefined;
-    if (options.robotModelId) {
-      // CAD importado na Oficina; se sumiu do aparelho, joga com o modelo próprio da variante
-      const stored = await getRobot(options.robotModelId).catch(() => undefined);
-      if (stored) cad = { model: await loadStoredModel(stored.glb), sizeIn: stored.sizeIn };
-    }
     // CADs oficiais dos starter bots (médio e alto), para o robô do jogador e para os bots
     const presetModel = await loadRobotModels(options.quality === "low" ? [] : [options.robotPreset, ...BOT_PRESETS]);
-    return new Game(container, options, callbacks, cad, presetModel);
+    return new Game(container, options, callbacks, presetModel);
   }
 
   private readonly playerAlliance: Alliance;
@@ -269,7 +222,6 @@ export class Game {
     container: HTMLElement,
     readonly options: GameOptions,
     private readonly callbacks: GameCallbacks,
-    cad?: CadRobot,
     private readonly presetModel: (id: BotPresetId) => THREE.Object3D | undefined = () => undefined,
   ) {
     const quality = QUALITY_SETTINGS[options.quality];
@@ -296,20 +248,20 @@ export class Game {
       });
     }
     this.robot = new Robot(
-      { ...robotConfigFromPreset(withCadSize(robotPreset(options.robotPreset), cad)), alliance: this.playerAlliance, teamNumber: options.teamNumber, start: BOT_STARTS[this.playerAlliance][0], launchCycleS: options.launchCycleS },
+      { ...robotConfigFromPreset(robotPreset(options.robotPreset)), alliance: this.playerAlliance, teamNumber: options.teamNumber, start: BOT_STARTS[this.playerAlliance][0], launchCycleS: options.launchCycleS },
       this.physics,
       this.stage.scene,
-      cad?.model ?? this.presetModel(options.robotPreset),
+      this.presetModel(options.robotPreset),
     );
     this.robot.onLaunch = () => this.sound.launch(this.pan(this.robot.group.position.x));
     this.createBots(options.bots);
     const hasSecondPlayer = this.bots.some((bot) => bot.human);
     if (hasSecondPlayer) {
-      this.stage.setAvailableCameras(["top", "driver", "follow"], "top");
+      this.stage.setAvailableCameras(["top", "audience1", "audience2", "follow"], "audience1");
       this.stage.setSplitAlliances(this.playerAlliance, this.bots.find((bot) => bot.human)!.alliance);
     }
     this.stage.setSplitFollow(hasSecondPlayer);
-    this.auto = new AutoRunner(options.mode === "match" ? buildAutoSteps(options.autoProgram, this.playerAlliance) : []);
+    this.auto = new AutoRunner(options.mode === "match" ? buildAutoSteps(options.autoProgram, this.playerAlliance, this.robot.launchExitInfo, this.robot.pose()) : []);
     this.stageElements();
     if (options.mode === "practice") this.started = true;
 
@@ -339,7 +291,7 @@ export class Game {
       launch: () => this.robot.launchOne(this.elements, true),
       place: () => this.robot.flowerAction(this.elements, true),
       give: (kind: "pollen" | "redNectar") => this.robot.hopper.push(kind),
-      camera: (mode: "audience" | "driver" | "follow" | "top" | "free") => this.stage.setCamera(mode),
+      camera: (mode: CameraMode) => this.stage.setCamera(mode),
       scene: () => this.stage.scene,
       /** Desenha um quadro agora (a aba em segundo plano não recebe requestAnimationFrame); devolve o tempo (ms). */
       render: () => {
@@ -533,7 +485,7 @@ export class Game {
         this.presetModel(presetId),
       );
       robot.onLaunch = () => this.sound.launch(this.pan(robot.group.position.x));
-      const auto = human && this.options.mode === "match" ? new AutoRunner(buildAutoSteps(options.player2Auto ?? "leavePark", alliance)) : undefined;
+      const auto = human && this.options.mode === "match" ? new AutoRunner(buildAutoSteps(options.player2Auto ?? "leavePark", alliance, robot.launchExitInfo, robot.pose())) : undefined;
       this.bots.push({ robot, brain: new BotBrain(alliance, options.level), alliance, slot, label, human, auto });
     }
   }
@@ -549,6 +501,18 @@ export class Game {
         this.elements.elements
           .filter((e) => e.kind === "pollen" || (bot.robot.config.preset.canHandleNectar && allianceOfNectar(e.kind) === bot.alliance))
           .map((e) => ({ id: e.id, ...this.elements.position(e) })),
+      flowerTargets: () => bot.robot.config.preset.flowerRetrieval === "servo"
+        ? this.flowers.flatMap((flower, index) => {
+            if (!flower.stack(this.elements).stack.length) return [];
+            const dx = flower.spec.x - robot.pose().x;
+            const dy = flower.spec.y - robot.pose().y;
+            const distance = Math.hypot(dx, dy) || 1;
+            const heading = Math.atan2(dy, dx);
+            const approach = robot.config.preset.length / 2 + 3;
+            return [{ id: -index - 1, x: flower.spec.x - (dx / distance) * approach, y: flower.spec.y - (dy / distance) * approach, heading }];
+          })
+        : [],
+      retrieveFlower: () => robot.pokeFlower(this.elements, enabled),
       hiveUpSide: () => this.hives[bot.alliance].logic.upSide,
       launchExit: () => robot.launchExitInfo,
       setAim: (speed, pitch) => {
@@ -574,25 +538,28 @@ export class Game {
         const drive = enabled
           ? bot.auto.update(dt, {
               pose: () => bot.robot.pose(),
+              drivetrain: () => bot.robot.config.preset.drivetrain,
+              flywheelReady: () => bot.robot.flywheelReady,
               setAim: (speed, pitchDeg) => {
                 bot.robot.launcherSpeed = speed;
                 bot.robot.launcherPitchDeg = pitchDeg;
               },
               launchAll: () => bot.robot.startBurst(enabled),
+              cancelBurst: () => bot.robot.stopBurst(),
               hopperCount: () => bot.robot.hopper.length,
             })
           : { forward: 0, strafe: 0, turn: 0 };
-        bot.robot.intakeOn = false;
+        bot.robot.intakeOn = true;
         bot.robot.drive(drive, dt, enabled);
         bot.robot.updateBurst(this.elements, enabled);
-        bot.robot.updateIntake(this.elements, enabled);
+        bot.robot.updateIntake(this.elements, enabled, false, dt);
         continue;
       }
       const out = enabled ? bot.brain.update(dt, this.botWorld(bot, clock, enabled)) : { drive: { forward: 0, strafe: 0, turn: 0 }, intake: false };
-      bot.robot.intakeOn = out.intake;
+      bot.robot.intakeOn = true;
       bot.robot.drive(out.drive, dt, enabled);
       bot.robot.updateBurst(this.elements, enabled);
-      bot.robot.updateIntake(this.elements, enabled);
+      bot.robot.updateIntake(this.elements, enabled, false, dt);
     }
     // HUMAN PLAYER da aliança adversária (do simulador) entrega NECTAR quando tem bots lá
     const opp = opponentOf(this.playerAlliance);
@@ -605,25 +572,37 @@ export class Game {
     }
   }
 
-  /** 2º jogador: comandos do teclado (IJKL) ou do 2º controle, com mira automática na CELL de cima. */
+  /** 2º jogador: comandos locais, mira automática para a abertura da HIVE e intake reverso sob comando. */
   private stepSecondPlayer(bot: BotRobot, dt: number, enabled: boolean): void {
     const input = this.secondInput;
     const robot = bot.robot;
-    robot.intakeOn = !!input?.intakeHeld;
-    robot.drive(input ? { forward: input.forward, strafe: input.strafe, turn: input.turn } : { forward: 0, strafe: 0, turn: 0 }, dt, enabled);
+    robot.intakeOn = true;
+    let command = input
+      ? this.orientedDrive(
+          input.forward,
+          robot.config.preset.drivetrain === "tank" ? 0 : input.strafe,
+          robot.config.preset.drivetrain === "tank" ? input.turn - input.strafe : input.turn,
+          robot,
+          bot.alliance,
+          true,
+        )
+      : { forward: 0, strafe: 0, turn: 0 };
+    const aim = hiveAimForPose(bot.alliance, this.hives[bot.alliance].logic.upSide, robot.launchExitInfo, robot.pose());
+    if (enabled) {
+      robot.launcherSpeed = aim.speed;
+      robot.launcherPitchDeg = aim.pitchDeg;
+    }
+    const aimError = angleDiff(aim.heading, robot.pose().heading);
+    if ((input?.launch || robot.bursting) && Math.abs(command.turn) < 0.05) command.turn = THREE.MathUtils.clamp(aimError * 1.8, -1, 1);
+    const aimReady = Math.abs(aimError) < 0.06 || Math.abs(command.turn) > 0.05;
+    robot.drive(command, dt, enabled);
     if (input?.launch) {
-      // sem ajuste fino no teclado: o lançador mira pela distância até a HIVE, como um robô com visão
-      const upSide = this.hives[bot.alliance].logic.upSide;
-      const pose = robot.pose();
-      const shot = hiveShot(bot.alliance, upSide, robot.launchExitInfo, Math.max(30, upSide * pose.y));
-      robot.launcherSpeed = shot.aim.speed;
-      robot.launcherPitchDeg = shot.aim.pitchDeg;
       robot.startBurst(enabled);
     }
     if (input?.place) robot.flowerAction(this.elements, enabled);
     if (input) input.launch = input.place = false;
-    robot.updateBurst(this.elements, enabled);
-    robot.updateIntake(this.elements, enabled);
+    robot.updateBurst(this.elements, enabled, aimReady);
+    robot.updateIntake(this.elements, enabled, !!input?.intakeReverse, dt);
   }
 
   /** Robôs de cada aliança na ordem do placar (vermelho 1 = jogador). */
@@ -676,9 +655,11 @@ export class Game {
       this.fpsTime = 0;
     }
 
+    this.intakeReverseActive = false;
     if (this.bots.some((b) => b.human)) {
       // ações de toque único se acumulam até o próximo passo da física consumir
       const second = this.controls.pollSecond();
+      this.intakeReverseActive = second.intakeReverse;
       const prev = this.secondInput;
       this.secondInput = { ...second, launch: second.launch || !!prev?.launch, place: second.place || !!prev?.place };
       if (this.stage.mode === "follow" && (second.cameraYaw || second.cameraPitch)) {
@@ -686,23 +667,14 @@ export class Game {
       }
     }
     const input = this.controls.poll();
-    this.lastControls = input;
+    this.intakeReverseActive = this.intakeReverseActive || input.intakeReverse;
     if (input.pause) this.callbacks.onPauseRequest();
     if (input.camera) this.stage.cycleCamera();
     if (input.overlayMode) this.callbacks.onOverlayModeRequest();
     if (this.stage.mode === "follow" && (input.cameraYaw || input.cameraPitch)) {
       this.stage.adjustFollow(input.cameraYaw * 2.4 * realDt, input.cameraPitch * 1.6 * realDt, 0);
     }
-    if (input.toggleRelative) {
-      this.relativeDrive = !this.relativeDrive;
-      this.flash(this.relativeDrive ? "Direção relativa à câmera" : "Direção relativa ao robô");
-    }
-
     if (!this.paused && !this.finished && !this.replay) {
-      // ajustes do lançador (contínuos enquanto a tecla estiver pressionada)
-      this.robot.launcherSpeed = Math.min(10, Math.max(2, this.robot.launcherSpeed + input.speedDelta * 2.5 * realDt));
-      this.robot.launcherPitchDeg = Math.min(80, Math.max(10, this.robot.launcherPitchDeg + input.pitchDelta * 30 * realDt));
-
       this.accumulator += realDt;
       const dt = this.physics.dt;
       let steps = 0;
@@ -752,96 +724,6 @@ export class Game {
     }
   };
 
-  /** Fase do código Java: qual OpMode deveria estar rodando agora e em que estado. */
-  private javaTarget(clock: ClockState): { role: "auto" | "teleop"; state: number } | null {
-    const j = this.options.java;
-    if (!j) return null;
-    if (this.options.mode === "practice") return j.teleop ? { role: "teleop", state: 1 } : null;
-    if (!this.started || clock.phase === "pre") return j.auto ? { role: "auto", state: 0 } : null;
-    if (clock.phase === "auto") return j.auto ? { role: "auto", state: 1 } : null;
-    if (clock.phase === "transition") return j.teleop ? { role: "teleop", state: 0 } : null;
-    if (clock.phase === "post") return null;
-    return j.teleop ? { role: "teleop", state: 1 } : null;
-  }
-
-  private updateJava(clock: ClockState, dt: number, enabled: boolean) {
-    // OpModes que saíram de cena recebem mais alguns passos para terminar o laço (STOP)
-    for (let i = this.retiring.length - 1; i >= 0; i--) {
-      const r = this.retiring[i];
-      r.bus.step(dt, false);
-      r.until -= dt;
-      if (r.bus.ended || r.until <= 0) this.retiring.splice(i, 1);
-    }
-    const target = this.javaTarget(clock);
-    if (this.javaBus && (!target || target.role !== this.javaRole)) {
-      this.javaBus.state = 2;
-      this.retiring.push({ bus: this.javaBus, until: 2 });
-      this.javaBus = null;
-      this.javaRole = null;
-    }
-    if (!target) return null;
-    if (!this.javaBus) {
-      const run = this.options.java![target.role]!;
-      this.javaBus = this.startOpMode(run);
-      this.javaRole = target.role;
-    }
-    const bus = this.javaBus;
-    if (target.state > bus.state) bus.state = target.state;
-    this.updatePose(dt);
-    const actions = bus.step(dt, enabled && bus.state === 1);
-    return bus.state === 1 && !bus.ended ? actions : null;
-  }
-
-  private startOpMode(run: JavaOpModeRun): HardwareBus {
-    const java = this.options.java!;
-    this.gamepads ??= new GamepadSource(this.bots.some((b) => b.human));
-    const gamepads = this.gamepads;
-    const inputs = {
-      pose: () => this.lastPose,
-      gamepad: (i: number, f: string) => gamepads.read(i, f),
-      aprilTags: (mount: CameraMount, intrinsics: CameraIntrinsics) => {
-        const robot = this.robot.pose();
-        const tags = [...hiveTags("red", this.hives.red.logic.angle), ...hiveTags("blue", this.hives.blue.logic.angle)];
-        return { detections: detectTags(robot, tags, mount, intrinsics), robot };
-      },
-      tagLibrary: () =>
-        (["red", "blue"] as const).flatMap((a) => hiveTags(a, ((HIVE.tiltDeg * Math.PI) / 180) * HIVE_INITIAL_UP_SIDE[a]).map((t) => ({ id: t.id, ...t.center }))),
-    };
-    const bus = new HardwareBus(java.deviceMap, java.hardware, inputs, (text) => {
-      if (text.startsWith("OPMODE_ERROR")) this.flash(`Erro no OpMode ${run.label}: ${text.replace("OPMODE_ERROR ", "").split("\n")[0]}`, 6);
-    });
-    bus.install();
-    runProgram(run.js).catch((error) => {
-      bus.ended = true;
-      bus.error = String(error);
-      this.flash(`O OpMode ${run.label} parou: ${String(error).slice(0, 120)}`, 6);
-    });
-    return bus;
-  }
-
-  /** Pose verdadeira para a odometria e a IMU do código (mm, rad), com velocidades por diferença. */
-  private updatePose(dt: number): void {
-    const p = this.robot.pose();
-    const x = p.x * 25.4;
-    const y = p.y * 25.4;
-    let dh = p.heading - this.lastPose.h;
-    dh = Math.atan2(Math.sin(dh), Math.cos(dh));
-    this.lastPose = { x, y, h: p.heading, vx: (x - this.lastPose.x) / dt, vy: (y - this.lastPose.y) / dt, vh: dh / dt };
-  }
-
-  private javaView(): JavaView | null {
-    const bus = this.javaBus;
-    const role = this.javaRole;
-    if (!bus || !role) return null;
-    return {
-      role,
-      label: this.options.java![role]!.label,
-      state: bus.ended || bus.state === 2 ? "PARADO" : bus.state === 1 ? "RODANDO" : "INIT",
-      telemetry: bus.telemetry,
-      error: bus.error,
-    };
-  }
-
   /** Posição horizontal na tela (-1 esquerda, 1 direita) para o som estéreo. */
   private pan(worldX: number): number {
     return (worldX - this.stage.camera.position.x) / 2.5;
@@ -886,42 +768,41 @@ export class Game {
     const matchRunning = this.started && before.phase !== "pre";
     const enabled = before.robotsEnabled && matchRunning;
 
-    // Código Java da equipe: INIT antes do START, START junto com a fase, STOP no fim da fase
-    const java = this.updateJava(before, dt, enabled);
-
-    // Comandos do robô: programa no AUTO, piloto no TELEOP (ou o OpMode Java, quando houver)
+    // Comandos do robô: programa no AUTO, piloto no TELEOP
     let command = { forward: 0, strafe: 0, turn: 0 };
-    if (java) {
-      command = { forward: java.forward, strafe: java.strafe, turn: java.turn };
-      this.robot.intakeOn = java.intakeOn;
-      if (java.launch) this.robot.launchOne(this.elements, enabled);
-      if (java.place) this.robot.flowerAction(this.elements, enabled);
-      // o lançador do código só manda quando o volante está girando
-      if (java.launcherSpeed !== null && java.launcherSpeed > 0.5) this.robot.launcherSpeed = java.launcherSpeed;
-      if (java.launcherPitchDeg !== null) this.robot.launcherPitchDeg = java.launcherPitchDeg;
-    } else if (before.phase === "auto" && this.options.mode === "match") {
+    let primaryAimReady = true;
+    if (before.phase === "auto" && this.options.mode === "match") {
       command = this.auto.update(dt, {
         pose: () => this.robot.pose(),
+        drivetrain: () => this.robot.config.preset.drivetrain,
+        flywheelReady: () => this.robot.flywheelReady,
         setAim: (speed, pitch) => {
           this.robot.launcherSpeed = speed;
           this.robot.launcherPitchDeg = pitch;
         },
         launchAll: () => this.robot.startBurst(true),
+        cancelBurst: () => this.robot.stopBurst(),
         hopperCount: () => this.robot.hopper.length,
       });
-      this.robot.intakeOn = false;
+      this.robot.intakeOn = true;
     } else if (before.driverControl) {
       command = this.driverCommand(input);
-      this.robot.intakeOn = input.intakeHeld;
+      this.robot.intakeOn = true;
+      const aim = hiveAimForPose(this.playerAlliance, this.hives[this.playerAlliance].logic.upSide, this.robot.launchExitInfo, this.robot.pose());
+      this.robot.launcherSpeed = aim.speed;
+      this.robot.launcherPitchDeg = aim.pitchDeg;
+      const aimError = angleDiff(aim.heading, this.robot.pose().heading);
+      if ((launch || this.robot.bursting) && Math.abs(command.turn) < 0.05) command.turn = THREE.MathUtils.clamp(aimError * 1.8, -1, 1);
+      primaryAimReady = Math.abs(aimError) < 0.06;
       if (launch) this.robot.startBurst(true);
       if (place) this.robot.flowerAction(this.elements, true);
     } else {
-      this.robot.intakeOn = false;
+      this.robot.intakeOn = true;
     }
     this.robot.drive(command, dt, before.robotsEnabled && matchRunning);
     this.stepBots(dt, before, this.options.mode === "practice" ? true : enabled);
-    this.robot.updateBurst(this.elements, before.robotsEnabled && matchRunning);
-    this.robot.updateIntake(this.elements, before.robotsEnabled && matchRunning);
+    this.robot.updateBurst(this.elements, before.robotsEnabled && matchRunning, primaryAimReady ?? true);
+    this.robot.updateIntake(this.elements, before.robotsEnabled && matchRunning, before.driverControl && input.intakeReverse, dt);
 
     if (nectar) this.introduceNectar(this.playerAlliance, before);
 
@@ -963,19 +844,17 @@ export class Game {
     }
   }
 
-  /** Converte o comando do piloto em comando do robô (relativo à câmera ou ao robô). */
+  /** Converte o stick para o robô; no modo field-oriented, a referência é a frente da aliança do piloto. */
+  private orientedDrive(forward: number, strafe: number, turn: number, robot: Robot, alliance: Alliance, enabled: boolean) {
+    const fieldOriented = enabled && (robot === this.robot
+      ? this.options.fieldOrientedPlayer1 !== false
+      : this.options.bots?.fieldOrientedPlayer2 !== false);
+    return orientDrive({ forward, strafe, turn }, robot.pose().heading, alliance, fieldOriented);
+  }
+
   private driverCommand(input: ControlState) {
-    const heading = this.robot.pose().heading;
-    if (!this.relativeDrive) return { forward: input.moveY, strafe: -input.moveX, turn: input.turn };
-    const f = this.stage.forwardOnField();
-    const right = { x: f.y, y: -f.x };
-    const dx = f.x * input.moveY + right.x * input.moveX;
-    const dy = f.y * input.moveY + right.y * input.moveX;
-    return {
-      forward: dx * Math.cos(heading) + dy * Math.sin(heading),
-      strafe: -dx * Math.sin(heading) + dy * Math.cos(heading),
-      turn: input.turn,
-    };
+    const tank = this.robot.config.preset.drivetrain === "tank";
+    return this.orientedDrive(input.moveY, tank ? 0 : -input.moveX, tank ? input.turn + input.moveX : input.turn, this.robot, this.playerAlliance, true);
   }
 
   private nectarAvailable(alliance: Alliance, clock: ClockState): number {
@@ -1218,16 +1097,19 @@ export class Game {
       phaseLabel: practice ? "Treino livre" : PHASE_LABELS[clock.phase],
       score,
       hopper: [...this.robot.hopper],
-      intakeOn: this.robot.intakeOn || !!this.lastControls?.intakeHeld,
+      intakeOn: this.robot.intakeOn,
+      intakeReversing: this.intakeReverseActive,
       launcherSpeed: this.robot.launcherSpeed,
+      launcherTargetSpeed: this.robot.launcherTargetSpeed,
       launcherPitch: this.robot.launcherPitchDeg,
       launchCycleS: this.robot.config.launchCycleS,
       bursting: this.robot.bursting,
       nectarAvailable: this.nectarAvailable(this.playerAlliance, clock),
       nectarInArea: this.pools.red.staged + this.pools.red.returned,
       nectarOffField: { red: this.pools.red.staged + this.pools.red.returned, blue: this.pools.blue.staged + this.pools.blue.returned },
-      cameraLabel: this.bots.some((bot) => bot.human) && this.stage.mode === "driver" ? "Vista lateral" : CAMERA_LABELS[this.stage.mode],
-      relativeDrive: this.relativeDrive,
+      cameraLabel: CAMERA_LABELS[this.stage.mode],
+      fieldOrientedPlayer1: this.options.fieldOrientedPlayer1 !== false,
+      fieldOrientedPlayer2: this.options.bots?.fieldOrientedPlayer2 !== false,
       fouls: [...this.fouls],
       messages: this.messages.map((m) => m.text),
       fps: this.fps,
@@ -1240,7 +1122,6 @@ export class Game {
       },
       eventName: this.options.eventName,
       matchLabel: this.options.matchLabel,
-      java: this.javaView(),
       replay: this.replay ? { time: this.replay.time, length: this.replay.length, playing: this.replay.playing, speed: this.replay.speed } : null,
     };
   }
@@ -1251,8 +1132,6 @@ export class Game {
   dispose(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
-    if (this.javaBus) this.javaBus.state = 2;
-    this.gamepads?.dispose();
     this.sound.dispose();
     this.controls.dispose();
     this.elements.dispose();

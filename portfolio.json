@@ -4,7 +4,7 @@
   "group": "Robótica e IoT",
   "tagline": "Simulador 3D da temporada FTC BIOBUZZ para treinar estratégia, pilotagem e programação direto do navegador.",
   "problem": "Equipes de FTC dependem do robô físico para treinar, e o acesso a ele é limitado.",
-  "solution": "Simulador 3D com as medidas do manual oficial, física real, pontuação e faltas automáticas, e execução de código Java do Android Studio na partida.",
+  "solution": "Simulador 3D com as medidas do manual oficial, física real, pontuação e faltas automáticas.",
   "detail": "Roda no navegador sem instalação, conta ou servidor, e funciona offline depois do primeiro acesso. Criado em parceria com a WestSharksFTC #24823.",
   "stack": [
     "TypeScript",

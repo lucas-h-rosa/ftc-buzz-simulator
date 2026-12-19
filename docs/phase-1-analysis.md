@@ -1,5 +1,7 @@
 # Fase 1 — Análise do Buzz Simulator (FTC BIOBUZZ™)
 
+> **Nota (dezembro de 2026):** este é o documento de planejamento original. A Oficina de CAD, os robôs da equipe (`.buzzrobot.zip`) e a execução de código Java do TeamCode foram retirados do simulador porque não funcionavam; as seções sobre eles (5.1, 6.3 e marcos M5, M6, M7, M10 e M11) ficam só como registro histórico.
+
 > **Buzz Simulator** (repositório `ftc-buzz-simulator`). Criado por Lucas Hochmann Rosa — https://github.com/lucas-h-rosa — em parceria com WestSharksFTC #24823.
 > Projeto independente, não afiliado nem endossado pela *FIRST*®.
 > Data: 01/11/2026 · Manual de referência: **2026-2027 FIRST® Tech Challenge Competition Manual — BIOBUZZ™ presented by RTX, versão TU07** (171 páginas).

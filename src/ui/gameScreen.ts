@@ -237,8 +237,8 @@ export async function mountGameScreen(root: HTMLElement, options: GameOptions, a
           <div class="hopper" data-hopper aria-label="Depósito"></div>
           <dl class="kv" style="margin-top:8px">
             <dt>Modelo</dt><dd>${escapeHtml(robot.label)}</dd>
-            <dt>Intake</dt><dd data-intake>parado</dd>
-            <dt>Lançador</dt><dd data-launcher></dd>
+            <dt>Intake</dt><dd data-intake>coletando</dd>
+            <dt>Flywheel</dt><dd data-launcher></dd>
             <dt>Rajada</dt><dd data-burst></dd>
             <dt>NECTAR liberado</dt><dd data-nectar></dd>
             <dt>Câmera</dt><dd data-camera></dd>
@@ -248,34 +248,29 @@ export async function mountGameScreen(root: HTMLElement, options: GameOptions, a
           </div>
         </div>
         <div class="panel fouls" data-fouls hidden></div>
-        <div class="panel telemetry" data-telemetry hidden>
-          <h4 data-telemetry-title>Telemetria</h4>
-          <pre data-telemetry-text></pre>
-          ${options.java?.teleop ? `<p class="hint">Gamepad 1 no teclado: W A S D (analógico esquerdo), Q/E (direito), setas (direcional), Espaço/F (gatilhos), H/G (bumpers), I J K L (Y X A B).</p>` : ""}
-        </div>
       </div>
       <div class="panel help" data-help hidden>
         <div class="help-heading"><div><span>GUIA DE PILOTAGEM</span><h4>${isDupla ? "Controles da dupla" : "Controles"}</h4></div><button type="button" class="panel-close" data-help-close aria-label="Fechar os controles">×</button></div>
         ${isDupla ? `<div class="help-players">
-          <section class="help-player ${firstAlliance}"><h5>Jogador 1 · Aliança ${allianceName(firstAlliance)}</h5><p><kbd>W / S</kbd> frente e ré · <kbd>Q / E</kbd> girar</p><p><kbd>Espaço</kbd> coletar · <kbd>F</kbd> lançar</p>${flowerKey.help ? `<p><kbd>G</kbd> ${flowerKey.help}</p>` : ""}</section>
-          <section class="help-player ${secondAlliance}"><h5>Jogador 2 · Aliança ${allianceName(secondAlliance)}</h5><p><kbd>↑ / ↓</kbd> frente e ré · <kbd>← / →</kbd> girar</p><p><kbd>H</kbd> coletar · <kbd>Y</kbd> lançar</p><p><kbd>U</kbd> ação na FLOWER, se equipada</p></section>
-        </div><p class="help-shared">Na câmera do robô, cada metade segue um jogador. Arraste ou use a roda do mouse em cada metade para ajustar a câmera correspondente.</p>` : `<table>
-          <tr><td>W A S D</td><td>${robot.drivetrain === "mecanum" ? "mover" : "W S andar · A D não fazem nada (tração tanque)"}</td></tr>
-          <tr><td>Q / E</td><td>girar</td></tr>
-          <tr><td>Espaço</td><td>intake (segurar)</td></tr>
-          <tr><td>F</td><td>lançar tudo em rajada (HIVE)</td></tr>
+          <section class="help-player ${firstAlliance}"><h5>Jogador 1 · Aliança ${allianceName(firstAlliance)}</h5><p><kbd>W / A / S / D</kbd> deslocar · <kbd>Q / E</kbd> girar</p><p><kbd>X</kbd> intake reverso · <kbd>F</kbd> lançar</p><p>Field-oriented: ${options.fieldOrientedPlayer1 !== false ? "ativado" : "desativado"}</p>${flowerKey.help ? `<p><kbd>G</kbd> ${flowerKey.help}</p>` : ""}</section>
+          <section class="help-player ${secondAlliance}"><h5>Jogador 2 · Aliança ${allianceName(secondAlliance)}</h5><p><kbd>↑ / ← / ↓ / →</kbd> deslocar · <kbd>J / L</kbd> girar</p><p><kbd>O</kbd> intake reverso · <kbd>Y</kbd> lançar</p><p>Field-oriented: ${options.bots?.fieldOrientedPlayer2 !== false ? "ativado" : "desativado"}</p><p><kbd>U</kbd> ação na FLOWER, se equipada</p></section>
+        </div><p class="help-shared">C alterna entre vista de cima, Plateia 1, Plateia 2 e câmera dos robôs. Seguir robô divide a tela e acompanha os dois jogadores.</p>` : `<table>
+          <tr><td>W A S D</td><td>${robot.drivetrain === "mecanum" ? "deslocar" : "W/S andar · A/D mover sem deslocamento lateral (tração tanque)"}</td></tr>
+          <tr><td>Q / E</td><td>girar no próprio eixo</td></tr>
+          <tr><td>X</td><td>segurar para reverter o intake e ejetar elementos</td></tr>
+          <tr><td>F</td><td>lançar tudo em rajada; mira e flywheel ajustam para a abertura da HIVE</td></tr>
+          <tr><td>Field-oriented</td><td>${options.fieldOrientedPlayer1 !== false ? "ativo: frente relativa à sua aliança" : "inativo: controles relativos ao robô"}</td></tr>
           ${flowerKey.help ? `<tr><td>G</td><td>${flowerKey.help}</td></tr>` : ""}
-          <tr><td>↑ ↓ / ← →</td><td>velocidade / ângulo</td></tr>
           <tr><td>N</td><td>HUMAN PLAYER: NECTAR</td></tr>
-          <tr><td>C · O · R · V · M</td><td>câmera · direção · reiniciar · placar · som</td></tr>
+          <tr><td>C · R · V · M</td><td>câmera · reiniciar · placar · som</td></tr>
           <tr><td>Mouse</td><td>câmera do robô: arrastar gira, roda aproxima</td></tr>
-          <tr><td>Gamepad</td><td>analógicos, LT coleta, RT lança, ${flowerKey.button ? `RB ${flowerKey.button.toLowerCase()},` : ""} Y NECTAR; analógico direito ↕ inclina a câmera, R3 + ↔ gira.</td></tr>
+          <tr><td>Gamepad</td><td>analógico esquerdo move, direito gira; B lança, X segura para ejetar; ${flowerKey.button ? `RB ${flowerKey.button.toLowerCase()},` : ""} Y NECTAR. R3 + analógico direito controla a câmera.</td></tr>
         </table>`}
       </div>
       <div class="touch ${isTouch ? "show" : ""}" data-touch>
         <div class="stick" data-stick="move" aria-label="Mover"><div class="knob"></div></div>
         <div class="touch-buttons">
-          <button data-action="intake">Coletar</button>
+          <button data-action="intakeReverse" aria-pressed="false">Segurar para ejetar</button>
           <button data-action="launch">Lançar</button>
           ${flowerKey.button ? `<button data-action="place">${flowerKey.button}</button>` : ""}
           <button data-action="nectar">NECTAR</button>
@@ -427,7 +422,7 @@ export async function mountGameScreen(root: HTMLElement, options: GameOptions, a
       `<h2>${escapeHtml(options.matchLabel)}</h2>
        <p>O robô <strong>${escapeHtml(options.teamNumber)}</strong> está na posição de largada, com 4 POLLEN pré-carregados (G304).
        O AUTO dura 30 s e roda o programa escolhido; depois de 8 s de transição, você assume no TELEOP (2:00).</p>
-       ${options.bots && (options.bots.partner || options.bots.partnerPlayer || options.bots.opponents) ? `<p class="notice">Na arena: ${[options.bots.partnerPlayer && "dupla local: controle 1 e controle 2 (setas ou I/J/K/L, H, Y, U no teclado)", options.bots.partner && !options.bots.partnerPlayer && "1 parceiro bot", options.bots.opponents && `${options.bots.opponents} adversário${options.bots.opponents > 1 ? "s" : ""} bot`].filter(Boolean).join(" e ")}. Só a câmera Seguir robô divide a tela durante a partida da dupla local.</p>` : `<p class="notice">Treino solo: sem robôs-bot (ative na tela "Jogar").</p>`}
+       ${options.bots && (options.bots.partner || options.bots.partnerPlayer || options.bots.opponents) ? `<p class="notice">Na arena: ${[options.bots.partnerPlayer && "dupla local: controle 1 e controle 2 (setas deslocam, J/L giram, O/X segura para ejetar, Y lança)", options.bots.partner && !options.bots.partnerPlayer && "1 parceiro bot", options.bots.opponents && `${options.bots.opponents} adversário${options.bots.opponents > 1 ? "s" : ""} bot`].filter(Boolean).join(" e ")}. Só a câmera Seguir robô divide a tela durante a partida da dupla local.</p>` : `<p class="notice">Treino solo: sem robôs-bot (ative na tela "Jogar").</p>`}
        <div class="actions"><button class="btn btn-primary" data-m="go">Iniciar partida</button>
        <button class="btn btn-secondary" data-m="exit">Voltar</button></div>`,
       (el) => {
@@ -648,24 +643,18 @@ export async function mountGameScreen(root: HTMLElement, options: GameOptions, a
     q("[data-hopper]").innerHTML = [0, 1, 2, 3]
       .map((i) => `<i class="${view.hopper[i] ?? ""}" title="${view.hopper[i] ? HOPPER_LABEL[view.hopper[i]] : "vazio"}"></i>`)
       .join("");
-    q("[data-intake]").textContent = view.intakeOn ? "coletando" : "parado";
-    q("[data-launcher]").textContent = `${view.launcherSpeed.toFixed(1)} m/s · ${Math.round(view.launcherPitch)}°`;
+    q("[data-intake]").textContent = view.intakeReversing ? "ejetando" : "coletando";
+    q("[data-launcher]").textContent = `${view.launcherSpeed.toFixed(1)} / ${view.launcherTargetSpeed.toFixed(1)} m/s · ${Math.round(view.launcherPitch)}°`;
     const cycle = view.launchCycleS.toFixed(2).replace(".", ",");
     const shotInterval = (view.launchCycleS / 4).toFixed(2).replace(".", ",");
     q("[data-burst]").textContent = `Ciclo ${cycle} s/4 · ${shotInterval} s por elemento${view.bursting ? " · lançando…" : ""}`;
+    const reverseButton = root.querySelector<HTMLButtonElement>('[data-touch] [data-action="intakeReverse"]');
+    reverseButton?.setAttribute("aria-pressed", String(view.intakeReversing));
     q("[data-nectar]").textContent = `${view.nectarAvailable} de ${view.nectarInArea} na área`;
     q("[data-camera]").textContent = view.cameraLabel;
-    q("[data-drive]").textContent = view.relativeDrive ? "relativa à câmera" : "relativa ao robô";
+    q("[data-drive]").textContent = view.fieldOrientedPlayer1 ? "field-oriented · aliança" : "relativa ao robô";
     q("[data-fps]").textContent = String(view.fps);
 
-    const telemetryEl = q("[data-telemetry]");
-    telemetryEl.hidden = !view.java;
-    if (view.java) {
-      const j = view.java;
-      q("[data-telemetry-title]").textContent = `${j.role === "auto" ? "AUTO" : "TELEOP"} · ${j.label} · ${j.state}`;
-      q("[data-telemetry-text]").textContent = j.error ? `Erro: ${j.error}` : j.telemetry.trim() || "(sem telemetria)";
-      telemetryEl.classList.toggle("error", !!j.error);
-    }
     const foulsEl = q("[data-fouls]");
     foulsEl.hidden = view.fouls.length === 0;
     foulsEl.innerHTML = `<h4>Faltas</h4>${view.fouls.slice(-3).map((f) => `<div>${f.clock} ${f.rule} — ${escapeHtml(f.text)}</div>`).join("")}`;

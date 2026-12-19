@@ -71,13 +71,9 @@ The source of truth for the rules is the official *BIOBUZZ Competition Manual*, 
 - **Bot robots:** a partner and up to 2 opponents (easy, medium or hard), with an automatic blue HUMAN PLAYER.
 - **Match formats:** 1v1 against a bot, local duo against 2 bots, solo against 2 bots, bot team against bot team, and free practice. Your team number appears in the match.
 - **Local duo:** each player drives their own robot with a controller. In the Follow Robot camera, the screen splits and follows both robots; each player can adjust their own camera.
-- **Android Studio Java code in the match:** import TeamCode (folder or `.zip`) unchanged, including Pedro Pathing and RoadRunner; INIT, START and STOP follow the match, with telemetry in the HUD and compile errors in Portuguese.
-- **AprilTag vision:** the SDK's `VisionPortal` and `AprilTagProcessor` work with the robot's simulated camera. Tags 30–45 sit under the CELLS and follow the HIVE's tilt; `ftcPose`, `robotPose` and `metadata` come out as on the real robot.
-- **CAD Workshop:** imports GLB, STL and STEP (up to 40 MB in the browser), orients the model, checks R102 and stores it on the device.
-- **Team robots:** export and import robots as `.buzzrobot.zip`, with model, measurements, mechanisms and credit.
 - **Broadcast scoreboard** and final screen inspired by your HTML, using the authorized FIRST, BIOBUZZ/RTX and FTC logos, category summary and detailed breakdown; **replay** of the last 30 s and an exportable local **ranking**.
 - **Event opening screen** when the site loads and a **compact in-match interface**: icon toolbar in the corner, controls and robot panel collapsed, resizable scoreboard.
-- **Industrial warehouse** modeled in Blender: concrete floor, corrugated steel, steel frame, containers, mezzanine and bleachers with an audience (High preset). DRIVE TEAMS and HUMAN PLAYERS as beekeepers in full suits (pink for red, lavender for blue), plus synthesized **sounds**. If you have FTC Live installed, `npm run sounds:ftclive` swaps them for the official match sounds (local copy, kept out of the repository).
+- **Industrial warehouse** modeled in Blender: concrete floor, corrugated steel, steel frame, containers, mezzanine and bleachers with an audience (High preset). DRIVE TEAMS and HUMAN PLAYERS as beekeepers in full suits (pink for red, lavender for blue), plus **sounds**: the match cues (start, end of AUTO, 3-2-1 countdown, TELEOP start, FLOWERS released, final 30 s, end and results) are the FTC Live ones, and the rest (impacts, launch, crowd) are synthesized.
 - **Arena built from the official CAD parts** (Medium and High presets): HIVE, frame and FLOWERS assembled in Blender from the AndyMark CAD, with the frame collision on the real geometry. The models are generated locally (`npm run field:parts` and `npm run field:models`, see `docs/visual-plan.md`) and stay out of the repository; without them, the game uses the parts generated in code.
 - **Starter bots with the official CAD** as their visual (Medium and High), generated locally with `npm run robots:models`, and a **pause** menu: free in solo play and limited to 30 s per alliance with two players.
 - **Arena in the video and CAD colors:** light-gray TILES, polycarbonate perimeter with black rails, green FLOWERS with yellow tops and HIVE CELLS framed in the alliance color.
@@ -113,21 +109,17 @@ ftc-buzz-simulator/
 ├── package.json
 ├── vite.config.ts
 ├── data/rules/biobuzz-tu07.json    # manual rules as data, with the cited page
-├── docs/                           # analysis, roadmap, CAD, Java, bots and starter bots
-├── examples/TeamCode/              # sample OpModes to import in the Workshop
+├── docs/                           # analysis, roadmap, bots and starter bots
 ├── .github/workflows/deploy.yml    # clean build and GitHub Pages publishing
 ├── public/                         # icon, manifest, images and the warehouse (models/venue)
-├── scripts/                        # STEP → GLB converter, Java libs build and offline plugin
+├── scripts/                        # STEP → GLB converter and offline plugin
 │   └── blender/                    # warehouse, arena and starter bots built in Blender
-├── vendor/java-libs/               # in-browser Java compiler and simulated FTC SDK (jar)
 └── src/
     ├── rules/      # typed reading of the rules file
     ├── scoring/    # pure scoring engine (Table 10-2)
     ├── match/      # clock, HUMAN PLAYER and match history
     ├── sim/        # physics: field, HIVE, FLOWER, elements and robot
     ├── game/       # match, autonomous routines, bots, fouls and replay
-    ├── java/       # simulated FTC SDK, compilation and hardware bridge
-    ├── workshop/   # CAD import, storage and robot packages
     ├── render/     # Three.js stage, scenery and sounds
     ├── input/      # keyboard, gamepad and touch
     ├── config/     # preferences and robot variants
@@ -143,17 +135,13 @@ The scoring engine does not depend on 3D: it takes a "snapshot" of the match and
 
 | File | Purpose |
 | ------ | ------ |
-| `src/game/game.ts` | Match controller: phases, robots, bots, Java, fouls, sounds and replay. |
+| `src/game/game.ts` | Match controller: phases, robots, bots, fouls, sounds and replay. |
 | `src/scoring/scoring.ts` | Table 10-2 scoring, fouls and RANKING POINTS. |
 | `src/game/fouls.ts` | Contact fouls (G402 and G421) from geometry. |
 | `src/game/bot.ts` | Bot brain: collect, launch taking turns and park. |
 | `src/sim/robot.ts` | Physical robot: drivetrain, intake, launcher and FLOWER mechanism. |
 | `src/sim/hive.ts` / `src/sim/flower.ts` | Tipping HIVE (TIP) and FLOWER stack. |
-| `src/java/javaRuntime.ts` | Compiles TeamCode in the browser and runs the OpMode. |
-| `src/java/hardwareBus.ts` | Connects the Java `hardwareMap` to the simulated motors and sensors. |
-| `src/workshop/cadImport.ts` | Reading and normalizing GLB, STL and STEP. |
-| `src/workshop/robotPackage.ts` | `.buzzrobot.zip` package for moving robots between computers. |
-| `src/ui/app.ts` | Navigation and the Play, Workshop, Leaderboards, Team robots and About screens. |
+| `src/ui/app.ts` | Navigation and the Play, Leaderboards, Meet FIRST and About screens. |
 | `src/ui/home.ts` | Home page and the "Meet *FIRST*" page (programs, *FIRST* CANOPY season, values, SESI and how to join). |
 | `scripts/step-to-glb.mjs` | Converts large STEP assemblies to GLB (`npm run cad:convert`). |
 | `scripts/offline-plugin.mjs` | Generates the service worker that makes the app work offline. |
@@ -170,11 +158,10 @@ The scoring engine does not depend on 3D: it takes a "snapshot" of the match and
 
 **Build and tests:** Vite 8 and Vitest.
 
-**Java in the browser:** `javac` + TeaVM in a Web Worker, with a simulated FTC SDK, Pedro Pathing and RoadRunner.
 
 **CAD:** `occt-import-js` (OpenCascade in WebAssembly) and `meshoptimizer`.
 
-**Audio:** Web Audio API, with sounds synthesized in code (FTC Live sounds are optional and local only).
+**Audio:** Web Audio API, with sounds synthesized in code and the FTC Live match cues in `public/sounds/ftclive/`.
 
 **Modeling:** Blender 5 from the command line, for the warehouse, the arena and the starter bots.
 
@@ -184,13 +171,13 @@ The scoring engine does not depend on 3D: it takes a "snapshot" of the match and
 
 ## 🎮 Match flow
 
-On the **Play** screen the team picks its number, event, robot, AUTO program (sample or Java), match format and bot level. Local formats include 1v1 against a bot, local duo against 2 bots, solo against 2 bots, bot team against bot team, and free practice. The match follows the manual:
+On the **Play** screen the team picks its number, event, robot, AUTO program (one of the samples), match format and bot level. Local formats include 1v1 against a bot, local duo against 2 bots, solo against 2 bots, bot team against bot team, and free practice. The match follows the manual:
 
 | Phase | Duration | Who is in control |
 | --- | --- | --- |
-| AUTO | 30 s | Chosen program (sample or Java OpMode) |
+| AUTO | 30 s | Chosen sample program |
 | Transition | 8 s | Robots stopped (G403) |
-| TELEOP | 2:00 | Driver (or Java OpMode); with 1:00 left, FLOWERS and all NECTAR are released |
+| TELEOP | 2:00 | Driver; with 1:00 left, FLOWERS and all NECTAR are released |
 
 **Player 1 controls:**
 
@@ -198,16 +185,16 @@ On the **Play** screen the team picks its number, event, robot, AUTO program (sa
 |---|---|---|
 | Move | W A S D | left stick |
 | Turn | Q / E | right stick |
-| Intake (hold) | Space | LT or LB |
-| Launch the whole hopper in a burst | F | RT |
+| Reverse intake and eject elements (hold) | X | X |
+| Launch the whole hopper in a burst | F | B |
 | FLOWER mechanism: place (practice robot) or removal servo (REV DUO, AndyMark) | G | RB |
-| Launcher speed / angle | ↑ ↓ / ← → | D-pad |
+| Launcher aim | Automatic toward the HIVE opening; uses 20° as the robot reference and raises the angle when needed at short range | - |
 | HUMAN PLAYER: introduce NECTAR | N | Y |
-| Camera · drive mode · restart · pause | C · O · R · Esc | Back · - · - · Start |
+| Camera · restart · pause | C · R · Esc | Back · - · Start |
 | Scoreboard: broadcast → large timer → driver → hidden | V | - |
 | "Follow robot" camera: orbit / tilt / zoom | drag the mouse / wheel / double click resets | right stick ↕ tilts; R3 + ↔ orbits |
 
-**Second player controls:** ↑/↓ or I/K drive, ←/→ or J/L turn, H intake, Y launch (automatic aim at the upper CELL), U uses the FLOWER. Or connect a second gamepad; it is detected as controller 2. Only during a match in the Follow Robot camera, the screen splits and each half follows one robot; on controller 2, hold R3 and move the right stick to adjust its view. With a second player and a Java TeleOp, gamepad1's keyboard A/B/X/Y buttons move to 1/2/3/4, and LB/RB to Z/X.
+**Second player controls:** ↑/←/↓/→ move, J/L turn, hold O to reverse the intake and eject elements, Y launches (B on the second gamepad), and U uses the FLOWER. Intake is active by default. The tank-drive starter bots turn with A/D or the right stick and drive forward/back with W/S or the left stick. The setup screen includes an animated test for both controllers and an independent field-oriented option for each player. Audience 1 and Audience 2 cameras face opposite sides; Follow Robot splits the screen in Duo mode. With a second player and a Java TeleOp, gamepad1's keyboard A/B/X/Y buttons move to 1/2/3/4, and LB/RB to Z/X.
 
 ---
 
@@ -223,9 +210,8 @@ On the **Play** screen the team picks its number, event, robot, AUTO program (sa
 
 ## ⚙️ Requirements
 
-- **To play:** a modern browser with WebGL 2 and WebAssembly (current Chrome, Edge, Firefox or Safari). The fastest Java path uses WasmGC (Chrome/Edge 119+, Firefox 120+, Safari 18.2+).
+- **To play:** a modern browser with WebGL 2 and WebAssembly (current Chrome, Edge, Firefox or Safari).
 - **To develop:** Node.js 20 or newer and npm 10 or newer.
-- **To rebuild the Java libraries (optional):** a local JDK (`npm run java:libs`).
 
 ---
 
@@ -239,7 +225,7 @@ npm install
 
 ## 🔐 Environment Variables
 
-This project uses no environment variables. The application runs entirely in the browser and stores robots, Java projects and matches on the device itself (IndexedDB and localStorage).
+This project uses no environment variables. The application runs entirely in the browser and stores preferences and matches on the device itself (IndexedDB and localStorage).
 
 ---
 
@@ -248,15 +234,14 @@ This project uses no environment variables. The application runs entirely in the
 | Command | What it does |
 |---|---|
 | `npm run dev` | Development server at `http://localhost:5173` |
-| `npm test` | Scoring, clock, HIVE, FLOWER, bot, foul, Java and package tests |
+| `npm test` | Scoring, clock, HIVE, FLOWER, bot, foul and replay tests |
 | `npm run build` | Type-checks and builds the static site into `dist/` |
 | `npm run preview` | Serves `dist/` locally for checking |
-| `npm run cad:convert -- robot.step robot.glb` | Converts a large robot STEP into GLB for the Workshop |
-| `npm run java:libs` | Rebuilds the simulated FTC SDK and Pedro Pathing |
+| `npm run cad:convert -- robot.step robot.glb` | Converts a large robot STEP into GLB |
 | `npm run venue:model` | Rebuilds the warehouse in Blender (`public/models/venue`) |
 | `npm run field:parts` and `npm run field:models` | Builds the arena from the official CAD in `cad/arena` (local, kept out of git) |
 | `npm run robots:models` | Builds the starter bots from the CADs in `cad/robots` (local, kept out of git) |
-| `npm run sounds:ftclive` | Copies the installed FTC Live sounds into `public/sounds/ftclive` (local, kept out of git) |
+| `npm run sounds:ftclive` | Refreshes `public/sounds/ftclive` from the installed, running FTC Live |
 
 ---
 
@@ -264,18 +249,18 @@ This project uses no environment variables. The application runs entirely in the
 
 The contents of `dist/` are a static site and can be published on any free host.
 
-**GitHub Pages:** the `.github/workflows/deploy.yml` workflow runs the tests, builds and publishes on every push to `main`. To enable it, pick *GitHub Actions* as the source under *Settings → Pages*. The build runs from a clean checkout, so the official CAD, the manufacturers' starter bots and the FTC Live sounds never reach the site; the game uses its own models and sounds.
+**GitHub Pages:** the `.github/workflows/deploy.yml` workflow runs the tests, builds and publishes on every push to `main`. To enable it, pick *GitHub Actions* as the source under *Settings → Pages*. The build runs from a clean checkout, so the official CAD and the manufacturers' starter bots never reach the site; the game uses its own models. The FTC Live sounds are part of the repository and are published with the site.
 
-> Do not publish a `dist/` built on your machine if you ran `field:models`, `robots:models` or `sounds:ftclive`: those files end up in the local build.
+> Do not publish a `dist/` built on your machine if you ran `field:models` or `robots:models`: those files end up in the local build.
 
-**Offline (PWA):** on the first visit, the service worker stores the app on the device (about 23 MB, including the Java compiler). After that, Buzz Simulator opens and plays without internet, and the browser offers "Install app". The in-browser STEP reader (7.6 MB) is stored the first time it is used.
+**Offline (PWA):** on the first visit, the service worker stores the app on the device (about 23 MB). After that, Buzz Simulator opens and plays without internet, and the browser offers "Install app".
 
 ---
 
 ## ⚠️ Disclaimer
 
 - Buzz Simulator is an **independent project, not affiliated with or endorsed by *FIRST*®**. *FIRST*®, *FIRST*® Tech Challenge and BIOBUZZ™ are registered trademarks of For Inspiration and Recognition of Science and Technology (*FIRST*).
-- The FIRST, BIOBUZZ/RTX and FTC logos used on the scoreboard came from the local FTC Live BIOBUZZ 2027 installation and are included with authorization confirmed by the author; see [public/branding/CREDITOS.md](public/branding/CREDITOS.md). Other FTC Live assets are not reused. The 3D models and remaining icons were recreated for this project; the colors follow *FIRST*'s official palette. The manual and official CAD files are not redistributed.
+- The FIRST, BIOBUZZ/RTX and FTC logos used on the scoreboard came from the local FTC Live BIOBUZZ 2027 installation and are included with authorization confirmed by the author; see [public/branding/CREDITOS.md](public/branding/CREDITOS.md). The 12 FTC Live match sounds are also included (source and notice in [CREDITOS.md](public/branding/CREDITOS.md)); other assets are not reused. The 3D models and remaining icons were recreated for this project; the colors follow *FIRST*'s official palette. The manual and official CAD files are not redistributed.
 - **Known limitations:**
   - the mass that tips the HIVE is not in the manual; the current value is a tunable assumption;
   - the exact position of the FLOWERS and zones was estimated from the manual's figures, until checked against the official CAD;
@@ -283,7 +268,7 @@ The contents of `dist/` are a static site and can be published on any free host.
   - vision is geometric: the camera sees tags by field of view, distance (up to 12 ft) and angle, with no occlusion by robots or elements and no noise; Limelight and custom (OpenCV) processors do not exist yet.
 - The `dist/` directory is generated by the build and must not be committed.
 
-Detailed documentation (in Portuguese): [roadmap](docs/phase-1-analysis.md) · [Java](docs/m5a-java-runtime.md) · [CAD](docs/cad-import.md) · [starter bots](docs/starter-bots.md) · [bot robots](docs/bots.md).
+Detailed documentation (in Portuguese): [roadmap](docs/phase-1-analysis.md) · [starter bots](docs/starter-bots.md) · [bot robots](docs/bots.md).
 
 ---
 
