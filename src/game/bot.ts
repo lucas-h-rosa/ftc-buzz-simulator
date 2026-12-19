@@ -22,6 +22,8 @@ export interface BotWorld {
   hopperCount(): number;
   /** Elementos soltos no campo que este robô pode coletar (pol). */
   pickups(): Array<{ id: number; x: number; y: number; z: number }>;
+  flowerTargets(): Array<{ id: number; x: number; y: number; heading: number }>;
+  retrieveFlower(): boolean;
   /** Lado da CELL de cima da HIVE da aliança. */
   hiveUpSide(): 1 | -1;
   /** Saída do lançador do robô (pol à frente do centro e altura). */
@@ -65,7 +67,7 @@ function reachable(p: { x: number; y: number; z: number }): boolean {
 
 export class BotBrain {
   private state: State = "collect";
-  private target: { id: number; x: number; y: number } | null = null;
+  private target: { id: number; x: number; y: number; heading?: number } | null = null;
   private think = 0;
   private stuckTime = 0;
   private lastPos = { x: 0, y: 0 };
@@ -109,8 +111,12 @@ export class BotBrain {
       return idle;
     }
 
-    // fim de partida: estacionar vale 5 pontos (PARK)
-    if (world.secondsLeft() < 12 && this.state !== "park" && !world.bursting()) this.state = "park";
+    // O bot descarrega antes de abandonar a coleta; nos últimos 7 s prioriza garantir PARK.
+    const secondsLeft = world.secondsLeft();
+    if (this.state !== "park" && !world.bursting()) {
+      if (secondsLeft < 7 || (secondsLeft < 12 && world.hopperCount() === 0)) this.state = "park";
+      else if (secondsLeft < 12 && world.hopperCount() > 0) this.state = "toShoot";
+    }
 
     switch (this.state) {
       case "collect": {
@@ -128,8 +134,12 @@ export class BotBrain {
           if (world.hopperCount() > 0) this.state = "toShoot";
           return idle;
         }
-        // chega de frente, com o intake ligado
-        const heading = Math.atan2(this.target.y - pose.y, this.target.x - pose.x);
+        if (this.target.id < 0) {
+          const distance = Math.hypot(this.target.x - pose.x, this.target.y - pose.y);
+          if (distance < 2) world.retrieveFlower();
+        }
+        // chega de frente; os servos dos starter bots tiram o POLLEN da FLOWER antes do intake.
+        const heading = this.target.heading ?? Math.atan2(this.target.y - pose.y, this.target.x - pose.x);
         const drive = this.goTo(pose, this.target.x, this.target.y, heading, 0);
         return { drive, intake: true };
       }
@@ -183,19 +193,21 @@ export class BotBrain {
 
   private pickTarget(pose: { x: number; y: number; heading: number }, world: BotWorld) {
     const others = world.others();
-    let best: { id: number; x: number; y: number } | null = null;
+    let best: { id: number; x: number; y: number; heading?: number } | null = null;
     let bestCost = Infinity;
     const auto = world.isAuto();
-    for (const p of world.pickups()) {
+    const candidates = [...world.pickups(), ...world.flowerTargets().map((flower) => ({ ...flower, z: 0 }))];
+    for (const p of candidates) {
       if (!reachable(p)) continue;
       // no AUTO, fica no próprio lado com folga (o robô tem ~9 pol do centro até a borda)
       if (auto && (this.alliance === "red" ? p.x > -12 : p.x < 12)) continue;
       const d = Math.hypot(p.x - pose.x, p.y - pose.y);
+      const headingCost = Math.abs(angleDiff(Math.atan2(p.y - pose.y, p.x - pose.x), pose.heading)) * 5;
       // evita disputar com um robô que já está mais perto
       const contested = others.some((o) => Math.hypot(p.x - o.x, p.y - o.y) < d * 0.7 && Math.hypot(p.x - o.x, p.y - o.y) < 18);
       // prefere o próprio lado do campo (o adversário coleta do lado dele)
       const ownSide = (this.alliance === "red" ? p.x < 10 : p.x > -10) ? 0 : 25;
-      const cost = d + (contested ? 40 : 0) + ownSide;
+      const cost = d + headingCost + (contested ? 40 : 0) + ownSide + (p.id < 0 ? 12 : 0);
       if (cost < bestCost) {
         bestCost = cost;
         best = p;

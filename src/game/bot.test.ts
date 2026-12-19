@@ -10,6 +10,8 @@ function world(overrides: Partial<BotWorld> & { at?: { x: number; y: number; hea
     pose: () => overrides.at ?? { x: -40, y: -40, heading: 0 },
     hopperCount: () => overrides.hopper ?? 0,
     pickups: () => [{ id: 1, x: -20, y: -40, z: 1.4 }],
+    flowerTargets: () => [],
+    retrieveFlower: () => false,
     hiveUpSide: () => -1 as const,
     launchExit: () => ({ forward: 6.5, z: 15 }),
     setAim: (speed: number, pitch: number) => w.aim.push(speed, pitch),
@@ -72,5 +74,32 @@ describe("robô-bot", () => {
     const brain = new BotBrain("blue", "medium", () => 0.5);
     brain.update(0.01, world({ secondsLeft: () => 8, at: { x: 40, y: 40, heading: Math.PI } }));
     expect(brain.currentState).toBe("park");
+  });
+
+  it("tenta descarregar os elementos antes de abandonar o campo no fim", () => {
+    const brain = new BotBrain("red", "hard", () => 0.5);
+    brain.update(0.01, world({ hopper: 2, secondsLeft: () => 10 }));
+    expect(brain.currentState).toBe("toShoot");
+  });
+
+  it("prioriza PARK se restarem poucos segundos", () => {
+    const brain = new BotBrain("red", "hard", () => 0.5);
+    brain.update(0.01, world({ hopper: 2, secondsLeft: () => 6 }));
+    expect(brain.currentState).toBe("park");
+  });
+
+  it("vai até uma FLOWER e aciona o servo dos starter bots quando não há POLLEN solto", () => {
+    const brain = new BotBrain("red", "hard", () => 0.5);
+    const out = brain.update(0.01, world({ pickups: () => [], flowerTargets: () => [{ id: -1, x: -20, y: -40, heading: 0 }] }));
+    expect(out.intake).toBe(true);
+    expect(out.drive.forward).toBeGreaterThan(0);
+  });
+
+  it("aciona o mecanismo de retirada quando já está posicionado diante da FLOWER", () => {
+    const brain = new BotBrain("red", "hard", () => 0.5);
+    let retrieved = 0;
+    const w = world({ at: { x: -20, y: -40, heading: 0 }, pickups: () => [], flowerTargets: () => [{ id: -1, x: -20, y: -40, heading: 0 }], retrieveFlower: () => { retrieved++; return true; } });
+    brain.update(0.01, w);
+    expect(retrieved).toBe(1);
   });
 });

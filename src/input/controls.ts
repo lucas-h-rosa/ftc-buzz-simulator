@@ -1,12 +1,13 @@
 // Buzz Simulator — Criado por Lucas Hochmann Rosa (https://github.com/lucas-h-rosa), em parceria com WestSharksFTC #24823.
 // Entrada unificada: teclado, gamepad (mapeamento "standard") e toque (tablet/Chromebook).
+import { faceButtonIndex, rightStickAxes } from "./gamepadMapping";
 
-/** 2º jogador local: pilota o parceiro vermelho em relação ao próprio robô (sem câmera própria). */
+/** Entrada do segundo piloto local, independente da aliança escolhida. */
 export interface SecondPlayerState {
   forward: number;
   strafe: number;
   turn: number;
-  intakeHeld: boolean;
+  intakeReverse: boolean;
   launch: boolean;
   place: boolean;
   cameraYaw: number;
@@ -14,20 +15,17 @@ export interface SecondPlayerState {
 }
 
 export interface ControlState {
-  /** Movimento relativo à tela: x = direita, y = para frente. Entre -1 e 1. */
+  /** Eixos do stick esquerdo: x = direita, y = frente. A partida aplica a orientação da aliança. */
   moveX: number;
   moveY: number;
   turn: number;
-  intakeHeld: boolean;
+  intakeReverse: boolean;
   launch: boolean;
   place: boolean;
   nectar: boolean;
   camera: boolean;
   pause: boolean;
   restart: boolean;
-  toggleRelative: boolean;
-  speedDelta: number;
-  pitchDelta: number;
   /** Ajuste da câmera do robô pelo analógico direito (-1..1): guinada (com R3) e inclinação. */
   cameraYaw: number;
   cameraPitch: number;
@@ -42,7 +40,6 @@ const ACTION_KEYS = {
   camera: ["KeyC"],
   pause: ["Escape", "KeyP"],
   restart: ["KeyR"],
-  toggleRelative: ["KeyO"],
   overlayMode: ["KeyV"],
 } as const;
 
@@ -59,8 +56,7 @@ export class Controls {
   private readonly pressed = new Set<string>();
   private prevPad: boolean[] = [];
   private prevPad2: boolean[] = [];
-  private secondPlayerActive = false;
-  private touch = { moveX: 0, moveY: 0, turn: 0, intake: false, edges: new Set<EdgeAction>() };
+  private touch = { moveX: 0, moveY: 0, turn: 0, held: new Set<string>(), edges: new Set<EdgeAction>() };
   private readonly cleanup: Array<() => void> = [];
 
   constructor() {
@@ -121,53 +117,50 @@ export class Controls {
 
     root.querySelectorAll<HTMLElement>("[data-action]").forEach((btn) => {
       const action = btn.dataset.action!;
-      if (action === "intake") {
-        btn.addEventListener("pointerdown", () => (this.touch.intake = true));
-        const off = () => (this.touch.intake = false);
-        btn.addEventListener("pointerup", off);
-        btn.addEventListener("pointercancel", off);
-        btn.addEventListener("pointerleave", off);
-      } else {
-        btn.addEventListener("pointerdown", (e) => {
-          e.preventDefault();
-          this.touch.edges.add(action as EdgeAction);
-        });
-      }
+      btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        if (action === "intakeReverse") this.touch.held.add(action);
+        else this.touch.edges.add(action as EdgeAction);
+      });
+      const release = () => this.touch.held.delete(action);
+      btn.addEventListener("pointerup", release);
+      btn.addEventListener("pointercancel", release);
+      btn.addEventListener("pointerleave", release);
     });
   }
 
   /**
-   * 2º jogador: setas ou I/K (frente/ré), setas ou J/L (girar), H (coletar), Y (lançar), U (FLOWER), ou o 2º controle.
+   * 2º jogador: setas deslocam, J/L giram, O/X segura o intake reverso, Y lança, U aciona a FLOWER.
    * Chamar antes de `poll()`, que limpa as teclas recém-apertadas.
    */
   pollSecond(): SecondPlayerState {
-    this.secondPlayerActive = true;
     const key = (code: string) => this.down.has(code);
     const state: SecondPlayerState = {
-      forward: (key("KeyI") || key("ArrowUp") ? 1 : 0) - (key("KeyK") || key("ArrowDown") ? 1 : 0),
-      strafe: 0,
-      turn: (key("KeyJ") || key("ArrowLeft") ? 1 : 0) - (key("KeyL") || key("ArrowRight") ? 1 : 0),
-      intakeHeld: key("KeyH"),
+      forward: (key("ArrowUp") || key("KeyI") ? 1 : 0) - (key("ArrowDown") || key("KeyK") ? 1 : 0),
+      strafe: (key("ArrowLeft") ? 1 : 0) - (key("ArrowRight") ? 1 : 0),
+      turn: (key("KeyJ") ? 1 : 0) - (key("KeyL") ? 1 : 0),
+      intakeReverse: this.down.has("KeyO"),
       launch: this.pressed.has("KeyY"),
       place: this.pressed.has("KeyU"),
       cameraYaw: 0,
       cameraPitch: 0,
     };
-    const pads = typeof navigator.getGamepads === "function" ? Array.from(navigator.getGamepads()).filter((p) => p && p.connected) : [];
+    const pads = typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [];
     const pad = pads[1];
     if (pad) {
       const b = (i: number) => !!pad.buttons[i]?.pressed;
       const padEdge = (i: number) => b(i) && !this.prevPad2[i];
+      const right = rightStickAxes(pad);
       state.forward += -dz(pad.axes[1] ?? 0);
       state.strafe += -dz(pad.axes[0] ?? 0);
       if (b(11)) {
-        state.cameraYaw = -dz(pad.axes[2] ?? 0);
-        state.cameraPitch = -dz(pad.axes[3] ?? 0);
+        state.cameraYaw = -dz(right.x);
+        state.cameraPitch = -dz(right.y);
       } else {
-        state.turn += -dz(pad.axes[2] ?? 0);
+        state.turn += -dz(right.x);
       }
-      state.intakeHeld ||= b(6) || b(4);
-      state.launch ||= padEdge(7);
+      state.intakeReverse ||= !!pad.buttons[faceButtonIndex(pad, "x")]?.pressed;
+      state.launch ||= padEdge(faceButtonIndex(pad, "b"));
       state.place ||= padEdge(5);
       this.prevPad2 = pad.buttons.map((x) => x.pressed);
     }
@@ -186,49 +179,42 @@ export class Controls {
     let moveX = (key("KeyD") ? 1 : 0) - (key("KeyA") ? 1 : 0) + this.touch.moveX;
     let moveY = (key("KeyW") ? 1 : 0) - (key("KeyS") ? 1 : 0) + this.touch.moveY;
     let turn = (key("KeyQ") ? 1 : 0) - (key("KeyE") ? 1 : 0) + this.touch.turn;
-    let intakeHeld = key("Space") || this.touch.intake;
-    let speedDelta = this.secondPlayerActive ? 0 : (key("ArrowUp") ? 1 : 0) - (key("ArrowDown") ? 1 : 0);
-    let pitchDelta = this.secondPlayerActive ? 0 : (key("ArrowRight") ? 1 : 0) - (key("ArrowLeft") ? 1 : 0);
 
     const state: ControlState = {
       moveX: 0,
       moveY: 0,
       turn: 0,
-      intakeHeld: false,
+      intakeReverse: key("KeyX") || this.touch.held.has("intakeReverse"),
       launch: edge("launch"),
       place: edge("place"),
       nectar: edge("nectar"),
       camera: edge("camera"),
       pause: edge("pause"),
       restart: edge("restart"),
-      toggleRelative: edge("toggleRelative"),
       overlayMode: edge("overlayMode"),
-      speedDelta: 0,
-      pitchDelta: 0,
       cameraYaw: 0,
       cameraPitch: 0,
     };
 
-    // Gamepad padrão: analógico esquerdo move, direito gira; RT lança, RB coloca, LT coleta.
+    // O intake fica ativo; X o reverte enquanto pressionado e B dispara.
     const pads = typeof navigator.getGamepads === "function" ? navigator.getGamepads() : [];
-    const pad = Array.from(pads).find((p) => p && p.connected);
+    const pad = pads[0];
     if (pad) {
       const b = (i: number) => !!pad.buttons[i]?.pressed;
       const padEdge = (i: number) => b(i) && !this.prevPad[i];
+      const right = rightStickAxes(pad);
       moveX += dz(pad.axes[0] ?? 0);
       moveY += -dz(pad.axes[1] ?? 0);
-      // R3 segurado: o analógico direito gira a câmera do robô em vez de girar o robô
-      if (b(11)) state.cameraYaw = -dz(pad.axes[2] ?? 0);
-      else turn += -dz(pad.axes[2] ?? 0);
-      state.cameraPitch = dz(pad.axes[3] ?? 0);
-      intakeHeld ||= b(6) || b(4);
-      state.launch ||= padEdge(7);
+      // O eixo horizontal também controla a guinada da câmera ao segurar R3.
+      if (b(11)) state.cameraYaw = -dz(right.x);
+      else turn += -dz(right.x);
+      state.cameraPitch = dz(right.y);
+      state.intakeReverse ||= !!pad.buttons[faceButtonIndex(pad, "x")]?.pressed;
+      state.launch ||= padEdge(faceButtonIndex(pad, "b"));
       state.place ||= padEdge(5);
-      state.nectar ||= padEdge(3);
+      state.nectar ||= padEdge(faceButtonIndex(pad, "y"));
       state.camera ||= padEdge(8);
       state.pause ||= padEdge(9);
-      speedDelta += (b(12) ? 1 : 0) - (b(13) ? 1 : 0);
-      pitchDelta += (b(15) ? 1 : 0) - (b(14) ? 1 : 0);
       this.prevPad = pad.buttons.map((x) => x.pressed);
     }
 
@@ -236,9 +222,6 @@ export class Controls {
     state.moveX = clamp(moveX);
     state.moveY = clamp(moveY);
     state.turn = clamp(turn);
-    state.intakeHeld = intakeHeld;
-    state.speedDelta = clamp(speedDelta);
-    state.pitchDelta = clamp(pitchDelta);
 
     this.pressed.clear();
     this.touch.edges.clear();

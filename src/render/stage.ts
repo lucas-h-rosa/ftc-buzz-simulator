@@ -10,10 +10,11 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { toWorld } from "../sim/geometry";
 
 export type Quality = "low" | "medium" | "high";
-export type CameraMode = "audience" | "driver" | "follow" | "top" | "free";
+export type CameraMode = "audience1" | "audience2" | "driver" | "follow" | "top" | "free";
 
 export const CAMERA_LABELS: Record<CameraMode, string> = {
-  audience: "Plateia",
+  audience1: "Plateia 1",
+  audience2: "Plateia 2",
   driver: "Piloto",
   follow: "Seguir robô",
   top: "Vista de cima",
@@ -21,7 +22,7 @@ export const CAMERA_LABELS: Record<CameraMode, string> = {
 };
 
 /** Campo de visão por câmera: a do piloto é mais aberta para caber a HIVE (65,6 pol de altura) e o campo perto. */
-const CAMERA_FOV: Record<CameraMode, number> = { audience: 40, driver: 62, follow: 60, top: 50, free: 50 };
+const CAMERA_FOV: Record<CameraMode, number> = { audience1: 40, audience2: 40, driver: 62, follow: 60, top: 50, free: 50 };
 /** Afastamento máximo nas telas em pé: mantém a câmera da plateia na frente da arquibancada, dentro do galpão. */
 const MAX_PULLBACK = 1.35;
 
@@ -53,9 +54,9 @@ export class Stage {
   readonly renderer: THREE.WebGLRenderer;
   private composer: EffectComposer | null = null;
   private gtao: GTAOPass | null = null;
-  mode: CameraMode = "audience";
+  mode: CameraMode = "audience1";
   splitFollow = false;
-  private availableCameras: CameraMode[] = ["audience", "driver", "follow", "top", "free"];
+  private availableCameras: CameraMode[] = ["audience1", "audience2", "driver", "follow", "top", "free"];
   readonly followOrbit: FollowOrbit = { ...DEFAULT_ORBIT };
   readonly secondFollowOrbit: FollowOrbit = { ...DEFAULT_ORBIT };
   private readonly orbit: OrbitControls;
@@ -306,10 +307,11 @@ export class Stage {
     this.secondCamera.fov = this.camera.fov;
     this.secondCamera.updateProjectionMatrix();
     const sign = this.driverSide === "red" ? -1 : 1;
-    if (this.mode === "audience") {
+    if (this.mode === "audience1" || this.mode === "audience2") {
       const k = this.distanceScale();
-      // mais longe e com lente mais fechada, como a câmera de transmissão: o campo inteiro e as equipes menores nas bordas
-      this.camera.position.copy(toWorld(0, -205 * k, 125 * k));
+      const side = this.mode === "audience1" ? -1 : 1;
+      // Duas arquibancadas opostas, na mesma altura e com o mesmo enquadramento de transmissão.
+      this.camera.position.copy(toWorld(0, side * 205 * k, 125 * k));
       this.camera.lookAt(toWorld(0, -6, 0));
     } else if (this.mode === "driver") {
       const k = this.distanceScale();

@@ -4,6 +4,9 @@
 /** Duração configurável para disparar uma carga de quatro elementos. */
 export const DEFAULT_LAUNCH_CYCLE_S = 1.2;
 export const DEFAULT_BOT_LAUNCH_CYCLE_S = 4;
+export const FIXED_LAUNCH_ANGLE_DEG = 30;
+export const MAX_LAUNCH_SPEED_MPS = 14;
+export const LAUNCH_READY_RATIO = 0.97;
 export const LAUNCH_CYCLE_LIMITS = { min: 0.2, max: 8 } as const;
 
 export function clampLaunchCycle(value: number): number {
